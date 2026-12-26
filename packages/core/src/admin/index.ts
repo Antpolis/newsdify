@@ -74,3 +74,22 @@ export {
   type BootstrapAdminOptions,
   type LoginRateLimiterOptions
 } from "./auth.js";
+
+export {
+  MAX_MEDIA_UPLOAD_BYTES,
+  MediaError,
+  isValidUuid,
+  generateUploadRelativePath,
+  resolveSafeUploadPath,
+  validateUploadInput,
+  listMedia,
+  getMediaById,
+  uploadMedia,
+  updateMediaAlt,
+  replaceMediaTerms,
+  deleteMedia,
+  type ValidatedUpload,
+  type MediaTermSummary,
+  type MediaDto,
+  type MediaServiceDeps
+} from "./media-service.js";
