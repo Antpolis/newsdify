@@ -1,6 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { captureAndStripSecrets } from "./secrets.js";
+import { PostgresDataStore } from "./data.js";
+import { createDatabase, resolveDatabaseConfig, type DatabaseConnection } from "./db/index.js";
 import { createWebsiteRuntime, type WebsiteRuntime } from "./runtime.js";
 import type { DatabaseConfig, SiteConfig, StartServerOptions } from "./interfaces/index.js";
 
@@ -21,23 +23,18 @@ export async function startWebsiteServer(
   const resolvedUploadsDir = path.resolve(
     options.uploadsDir ?? path.join(resolvedSiteDir, "uploads")
   );
-  const database: DatabaseConfig | undefined = options.database
-    ? {
-        host: options.database.host,
-        port: options.database.port ?? 5432,
-        username: options.database.username,
-        password: options.database.password,
-        database: options.database.database
-      }
-    : secrets.has("NEWSDIFY_SECRET_DB_HOST")
-      ? {
-          host: secrets.get("NEWSDIFY_SECRET_DB_HOST")!,
-          port: Number(secrets.get("NEWSDIFY_SECRET_DB_PORT") ?? 5432),
-          username: secrets.get("NEWSDIFY_SECRET_DB_USERNAME") ?? "",
-          password: secrets.get("NEWSDIFY_SECRET_DB_PASSWORD") ?? "",
-          database: secrets.get("NEWSDIFY_SECRET_DB_NAME") ?? ""
-        }
-      : undefined;
+
+  const hasDbConfig =
+    options.database !== undefined ||
+    secrets.has("NEWSDIFY_SECRET_DB_HOST") ||
+    secrets.has("NEWSDIFY_SECRET_DB_DATABASE") ||
+    secrets.has("NEWSDIFY_SECRET_DB_USERNAME") ||
+    secrets.has("NEWSDIFY_SECRET_DB_PASSWORD") ||
+    secrets.has("NEWSDIFY_SECRET_DB_PORT");
+
+  const database: DatabaseConfig | undefined = hasDbConfig
+    ? resolveDatabaseConfig(options.database, secrets)
+    : undefined;
 
   let config: SiteConfig = {};
   try {
@@ -47,24 +44,45 @@ export async function startWebsiteServer(
     // Optional newsdify.config.json
   }
 
-  const runtime = createWebsiteRuntime({ logger: options.logger ?? true });
-
-  try {
-    const entries = await readdir(resolvedPluginsDir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        await runtime.loadPluginFromDir(path.join(resolvedPluginsDir, entry.name));
-      }
+  let dbConnection: DatabaseConnection | undefined;
+  if (database) {
+    dbConnection = createDatabase(database);
+    try {
+      await dbConnection.ping();
+    } catch (err) {
+      await dbConnection.close().catch(() => {});
+      throw err;
     }
-  } catch {
-    // No plugins directory yet; boot core cleanly
   }
 
-  runtime.markReady();
+  const runtime = createWebsiteRuntime({
+    logger: options.logger ?? true,
+    db: dbConnection,
+    dataStore: dbConnection ? new PostgresDataStore(dbConnection.db) : undefined
+  });
 
-  const port = options.port ?? Number(process.env.PORT ?? 3000);
-  const host = options.host ?? "0.0.0.0";
-  await runtime.listen(port, host);
+  try {
+    try {
+      const entries = await readdir(resolvedPluginsDir, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.isDirectory()) {
+          await runtime.loadPluginFromDir(path.join(resolvedPluginsDir, entry.name));
+        }
+      }
+    } catch {
+      // No plugins directory yet; boot core cleanly
+    }
+
+    runtime.markReady();
+
+    const port = options.port ?? Number(process.env.PORT ?? 3000);
+    const host = options.host ?? "0.0.0.0";
+    await runtime.listen(port, host);
+  } catch (err) {
+    await runtime.close().catch(() => {});
+    throw err;
+  }
+
   if (options.logger ?? true) {
     console.info(
       JSON.stringify({
@@ -84,7 +102,10 @@ export async function startWebsiteServer(
   }
 
   // Graceful shutdown for supervisor-driven process replacement
+  let shuttingDown = false;
   const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     await runtime.close();
     process.exit(0);
   };

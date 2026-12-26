@@ -6,6 +6,7 @@ import type { Response } from "express";
 export interface RuntimeStatusProvider {
   isReady(): boolean;
   getLoadedPluginIds(): string[];
+  checkDatabase?(): Promise<"connected" | "unreachable" | "none">;
 }
 
 export const RUNTIME_STATUS = Symbol("RUNTIME_STATUS");
@@ -24,13 +25,20 @@ export class HealthController {
   }
 
   @Get("/ready")
-  ready(@Res() res: Response) {
+  async ready(@Res() res: Response) {
     if (!this.status?.isReady()) {
       return res.status(503).json({ status: "starting" });
     }
+    const database = this.status.checkDatabase
+      ? await this.status.checkDatabase()
+      : "none";
+    if (database === "unreachable") {
+      return res.status(503).json({ status: "degraded", database: "unreachable" });
+    }
     return {
       status: "ready",
-      plugins: this.status.getLoadedPluginIds()
+      plugins: this.status.getLoadedPluginIds(),
+      database
     };
   }
 }
