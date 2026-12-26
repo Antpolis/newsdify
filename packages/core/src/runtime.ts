@@ -1,8 +1,9 @@
 import "reflect-metadata";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import express, { type Express } from "express";
 import { PlatformExpress } from "@tsed/platform-express";
 import { PlatformBuilder } from "@tsed/platform-http";
@@ -51,6 +52,20 @@ export interface WebsiteRuntimeOptions {
   db?: DatabaseConnection;
   dataStore?: PluginDataStore;
   uploadsDir?: string;
+  adminDistDir?: string;
+}
+
+function resolveDefaultAdminDistDir(): string | undefined {
+  const candidates = [
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../admin/dist"),
+    path.resolve(process.cwd(), "packages/admin/dist")
+  ];
+  for (const distDir of candidates) {
+    if (existsSync(path.join(distDir, "index.html"))) {
+      return distDir;
+    }
+  }
+  return undefined;
 }
 
 export interface WebsiteRuntime {
@@ -305,6 +320,10 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     }
     app.use((req, res, next) => {
       if (isReservedCorePath(req.path)) {
+        if (req.path === "/admin" || req.path.startsWith("/admin/")) {
+          next();
+          return;
+        }
         rawApp(req, res, next);
         return;
       }
@@ -314,6 +333,35 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     app.use("/api/admin", (_req, res) => {
       res.status(404).json({ error: "Not found" });
     });
+
+    // Admin SPA static assets and history fallback (degrades gracefully to 404 if absent)
+    const rawAdminDistDir =
+      options?.adminDistDir !== undefined ? options.adminDistDir : resolveDefaultAdminDistDir();
+    const resolvedAdminDistDir = rawAdminDistDir ? path.resolve(rawAdminDistDir) : "";
+    const adminIndexHtml = resolvedAdminDistDir
+      ? path.join(resolvedAdminDistDir, "index.html")
+      : "";
+    if (resolvedAdminDistDir && existsSync(adminIndexHtml)) {
+      app.use(
+        "/admin/assets",
+        express.static(path.join(resolvedAdminDistDir, "assets"), {
+          index: false,
+          fallthrough: false
+        })
+      );
+      app.use("/admin", (req, res, next) => {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          next();
+          return;
+        }
+        res.sendFile(adminIndexHtml);
+      });
+    } else {
+      app.use("/admin", (_req, res) => {
+        res.status(404).json({ error: "Admin UI not found" });
+      });
+    }
+
     app.use(pluginRouter);
 
     platform = p;
