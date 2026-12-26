@@ -64,6 +64,13 @@ pnpm dev                                                              # Start lo
 - **Test-Driven Development (TDD):** Write failing tests for each acceptance criterion first, implement the minimal code to pass, then refactor while keeping `pnpm test` green.
 - **GitHub Project & Milestones:** Track task status in the [GitHub Project board](https://github.com/orgs/Antpolis/projects/14/views/1) (`Antpolis/newsdify` — https://github.com/Antpolis/newsdify). Use GitHub Milestones to represent specs and GitHub Issues (linked to their milestone) for tasks.
 
+## Branching & Git Conventions
+
+- **`spec/<id>`** (e.g. `spec/SPEC-001`): Main worktree branch for a spec/milestone.
+- **`issue/<id>`** (e.g. `issue/1`): Task branch for an individual GitHub issue; opens PR and merges into its parent `spec/<id>` worktree branch.
+- **`spec/<id>` → `main` (`master`):** Once the spec is verified, the `spec/<id>` worktree branch merges into the production base branch.
+- **`dev`:** Shared integration branch used for development and UAT.
+
 ## Model Selection by Workload
 
 Use the following model mapping when delegating work to specialist subagents or workers:
