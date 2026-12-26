@@ -68,7 +68,8 @@ export async function startWebsiteServer(
   const runtime = createWebsiteRuntime({
     logger: options.logger ?? true,
     db: dbConnection,
-    dataStore: dbConnection ? new PostgresDataStore(dbConnection.db) : undefined
+    dataStore: dbConnection ? new PostgresDataStore(dbConnection.db) : undefined,
+    uploadsDir: resolvedUploadsDir
   });
 
   try {

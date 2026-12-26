@@ -2,12 +2,13 @@ import { Configuration } from "@tsed/di";
 import "@tsed/platform-express";
 import { AuthController } from "./controllers/AuthController.js";
 import { HealthController } from "./controllers/HealthController.js";
+import { MediaController } from "./controllers/MediaController.js";
 import { MetaController } from "./controllers/MetaController.js";
 
 @Configuration({
-  acceptMimes: ["application/json"],
+  acceptMimes: ["application/json", "multipart/form-data"],
   mount: {
-    "/": [HealthController, AuthController, MetaController]
+    "/": [HealthController, AuthController, MetaController, MediaController]
   },
   middlewares: ["json-parser"],
   logger: {

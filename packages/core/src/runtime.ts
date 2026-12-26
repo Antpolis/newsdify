@@ -19,6 +19,7 @@ import type { DatabaseConnection } from "./db/client.js";
 import { TsedServer } from "./TsedServer.js";
 import { AuthController } from "./controllers/AuthController.js";
 import { HealthController } from "./controllers/HealthController.js";
+import { MediaController } from "./controllers/MediaController.js";
 import { MetaController } from "./controllers/MetaController.js";
 
 export const RESERVED_CORE_PREFIXES = [
@@ -47,6 +48,7 @@ export interface WebsiteRuntimeOptions {
   logger?: boolean;
   db?: DatabaseConnection;
   dataStore?: PluginDataStore;
+  uploadsDir?: string;
 }
 
 export interface WebsiteRuntime {
@@ -260,10 +262,31 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       db: db?.db
     });
 
+    const uploadsDir = options?.uploadsDir;
+    const mediaController = p.injector.get<MediaController>(MediaController);
+    mediaController?.setDependencies({
+      db: db?.db,
+      uploadsDir,
+      emitEvent,
+      applyFilters
+    });
+
     const rawApp = p.app.rawApp as Express;
     // ADR-003: Core Ts.ED routes mount BEFORE plugin routes.
     // Delegate only core HTTP paths to Ts.ED so its catch-all 404 handler
     // does not swallow plugin routes.
+    if (uploadsDir) {
+      app.use(
+        "/uploads",
+        express.static(path.resolve(uploadsDir), {
+          index: false,
+          fallthrough: false,
+          setHeaders: (res) => {
+            res.setHeader("X-Content-Type-Options", "nosniff");
+          }
+        })
+      );
+    }
     app.use((req, res, next) => {
       if (isReservedCorePath(req.path)) {
         rawApp(req, res, next);
