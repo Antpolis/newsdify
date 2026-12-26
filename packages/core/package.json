@@ -10,6 +10,10 @@
       "import": "./dist/index.js"
     }
   },
+  "files": [
+    "dist",
+    "drizzle"
+  ],
   "scripts": {
     "build": "vite build && tsc -p tsconfig.json --emitDeclarationOnly",
     "test": "tsx --test test/*.test.ts"
@@ -22,12 +26,16 @@
     "@tsed/platform-express": "^8.53.5",
     "@tsed/platform-http": "^8.53.5",
     "@tsed/schema": "^8.53.5",
+    "drizzle-orm": "^0.45.4",
     "express": "^5.1.0",
+    "pg": "^8.23.1",
     "reflect-metadata": "^0.2.2"
   },
   "devDependencies": {
     "@types/express": "^5.0.1",
     "@types/node": "^22.10.0",
+    "@types/pg": "^8.23.1",
+    "drizzle-kit": "^0.31.11",
     "tsx": "^4.19.2"
   }
 }

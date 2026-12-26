@@ -5,3 +5,20 @@ export { startWebsiteServer } from "./server.js";
 export { TsedServer } from "./TsedServer.js";
 export { HealthController } from "./controllers/HealthController.js";
 export type { StartServerOptions, DatabaseConfig, SiteConfig } from "./interfaces/index.js";
+export {
+  schema,
+  users,
+  user_sessions,
+  user_tokens,
+  media,
+  terms,
+  contents,
+  content_metadata,
+  term_metadata,
+  content_terms,
+  content_media,
+  media_terms,
+  settings,
+  redirects,
+  plugin_records
+} from "./db/index.js";
