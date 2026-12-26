@@ -8,7 +8,7 @@
     "test": "pnpm --filter @newsdify/ui test && pnpm --filter @newsdify/core test && pnpm --filter @newsdify/cli test",
     "lint": "node packages/cli/dist/bin.js lint",
     "newsdify": "node packages/cli/dist/bin.js",
-    "dev": "node packages/cli/dist/bin.js dev --site ./site"
+    "dev": "node packages/cli/dist/bin.js dev --site ./site/default"
   },
   "devDependencies": {
     "typescript": "^5.7.2",
