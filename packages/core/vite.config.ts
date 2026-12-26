@@ -7,7 +7,13 @@ const external = [
   ...builtinModules,
   ...builtinModules.map((m) => `node:${m}`),
   ...dependencyNames,
-  ...dependencyNames.map((dep) => new RegExp(`^${dep.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:/|$)`))
+  ...dependencyNames.map((dep) => new RegExp(`^${dep.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:/|$)`)),
+  "vue",
+  /^vue\//,
+  /^@vue\//,
+  "path-to-regexp",
+  "@newsdify/ui",
+  /^@newsdify\/ui\//
 ];
 
 export default defineConfig({
