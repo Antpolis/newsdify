@@ -54,3 +54,23 @@ export {
   type ImageDimensions,
   type MediaValidationResult
 } from "./media-utils.js";
+
+export {
+  SESSION_COOKIE_NAME,
+  SESSION_TTL_MS,
+  DEFAULT_BOOTSTRAP_EMAIL,
+  ensureBootstrapAdmin,
+  LoginRateLimiter,
+  isSecureRequest,
+  buildSessionCookie,
+  buildClearSessionCookie,
+  verifyCsrfRequest,
+  getClientIp,
+  authenticateRequest,
+  requireAdminAuth,
+  requirePermission,
+  type AuthenticatedAdminUser,
+  type AuthenticatedSession,
+  type BootstrapAdminOptions,
+  type LoginRateLimiterOptions
+} from "./auth.js";

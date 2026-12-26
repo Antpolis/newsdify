@@ -17,7 +17,24 @@ import type {
 import { InMemoryDataStore, PermissionError, type PluginDataStore } from "./data.js";
 import type { DatabaseConnection } from "./db/client.js";
 import { TsedServer } from "./TsedServer.js";
+import { AuthController } from "./controllers/AuthController.js";
 import { HealthController } from "./controllers/HealthController.js";
+import { MetaController } from "./controllers/MetaController.js";
+
+export const RESERVED_CORE_PREFIXES = [
+  "/health",
+  "/ready",
+  "/api/admin",
+  "/admin",
+  "/uploads"
+] as const;
+
+function isReservedCorePath(candidatePath: string): boolean {
+  const normalized = candidatePath.startsWith("/") ? candidatePath : `/${candidatePath}`;
+  return RESERVED_CORE_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+  );
+}
 
 export interface PluginErrorRecord {
   pluginId: string;
@@ -118,6 +135,13 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     const normalizedPrefix = prefix.startsWith("/") ? prefix : `/${prefix}`;
     const normalizedPath = routePath.startsWith("/") ? routePath : `/${routePath}`;
     const fullPath = `${normalizedPrefix.replace(/\/$/, "")}${normalizedPath}`;
+
+    if (isReservedCorePath(normalizedPrefix) || isReservedCorePath(fullPath)) {
+      throw new PermissionError(
+        pluginId,
+        `Route "${fullPath}" conflicts with reserved core prefix`
+      );
+    }
 
     pluginRouter[method](fullPath, async (req, res) => {
       try {
@@ -225,9 +249,33 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       }
     });
 
+    const authController = p.injector.get<AuthController>(AuthController);
+    authController?.setDependencies({
+      db: db?.db,
+      emitEvent
+    });
+
+    const metaController = p.injector.get<MetaController>(MetaController);
+    metaController?.setDependencies({
+      db: db?.db
+    });
+
     const rawApp = p.app.rawApp as Express;
+    // ADR-003: Core Ts.ED routes mount BEFORE plugin routes.
+    // Delegate only core HTTP paths to Ts.ED so its catch-all 404 handler
+    // does not swallow plugin routes.
+    app.use((req, res, next) => {
+      if (isReservedCorePath(req.path)) {
+        rawApp(req, res, next);
+        return;
+      }
+      next();
+    });
+    // Unknown /api/admin/* must always return JSON 404
+    app.use("/api/admin", (_req, res) => {
+      res.status(404).json({ error: "Not found" });
+    });
     app.use(pluginRouter);
-    app.use(rawApp);
 
     platform = p;
     const httpServer = createServer(app);
