@@ -14,7 +14,8 @@ import type {
   PluginManifest,
   RouteHandler
 } from "@newsdify/sdk";
-import { CoreDataStore, PermissionError } from "./data.js";
+import { InMemoryDataStore, PermissionError, type PluginDataStore } from "./data.js";
+import type { DatabaseConnection } from "./db/client.js";
 import { TsedServer } from "./TsedServer.js";
 import { HealthController } from "./controllers/HealthController.js";
 
@@ -25,9 +26,15 @@ export interface PluginErrorRecord {
   error: Error;
 }
 
+export interface WebsiteRuntimeOptions {
+  logger?: boolean;
+  db?: DatabaseConnection;
+  dataStore?: PluginDataStore;
+}
+
 export interface WebsiteRuntime {
   app: Express;
-  data: CoreDataStore;
+  data: PluginDataStore;
   loadedPlugins: Map<string, PluginManifest>;
   pluginErrors: PluginErrorRecord[];
   loadPluginFromDir(pluginDir: string): Promise<PluginManifest>;
@@ -39,7 +46,7 @@ export interface WebsiteRuntime {
   close(): Promise<void>;
 }
 
-export function createWebsiteRuntime(options?: { logger?: boolean }): WebsiteRuntime {
+export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRuntime {
   const app = express();
   app.use(express.json());
   const pluginRouter = express.Router();
@@ -51,7 +58,8 @@ export function createWebsiteRuntime(options?: { logger?: boolean }): WebsiteRun
     console[level](entry);
   };
 
-  const data = new CoreDataStore();
+  const data: PluginDataStore = options?.dataStore ?? new InMemoryDataStore();
+  let db: DatabaseConnection | undefined = options?.db;
   const loadedPlugins = new Map<string, PluginManifest>();
   const pluginErrors: PluginErrorRecord[] = [];
 
@@ -205,7 +213,16 @@ export function createWebsiteRuntime(options?: { logger?: boolean }): WebsiteRun
     const healthController = p.injector.get<HealthController>(HealthController);
     healthController?.setStatusProvider({
       isReady: () => isReady,
-      getLoadedPluginIds: () => Array.from(loadedPlugins.keys())
+      getLoadedPluginIds: () => Array.from(loadedPlugins.keys()),
+      checkDatabase: async () => {
+        if (!db) return "none";
+        try {
+          await db.ping();
+          return "connected";
+        } catch {
+          return "unreachable";
+        }
+      }
     });
 
     const rawApp = p.app.rawApp as Express;
@@ -226,8 +243,10 @@ export function createWebsiteRuntime(options?: { logger?: boolean }): WebsiteRun
   async function close(): Promise<void> {
     const s = server;
     const p = platform;
+    const activeDb = db;
     server = undefined;
     platform = undefined;
+    db = undefined;
 
     if (s) {
       await new Promise<void>((resolve, reject) => {
@@ -236,6 +255,9 @@ export function createWebsiteRuntime(options?: { logger?: boolean }): WebsiteRun
     }
     if (p) {
       await p.stop();
+    }
+    if (activeDb) {
+      await activeDb.close();
     }
   }
 
