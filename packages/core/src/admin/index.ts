@@ -93,3 +93,13 @@ export {
   type MediaDto,
   type MediaServiceDeps
 } from "./media-service.js";
+
+export {
+  TermService,
+  TermServiceError,
+  type TermRecord,
+  type ListTermsQuery,
+  type CreateTermInput,
+  type UpdateTermInput,
+  type TermServiceDeps
+} from "./term-service.js";

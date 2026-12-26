@@ -21,6 +21,7 @@ import { AuthController } from "./controllers/AuthController.js";
 import { HealthController } from "./controllers/HealthController.js";
 import { MediaController } from "./controllers/MediaController.js";
 import { MetaController } from "./controllers/MetaController.js";
+import { TermController } from "./controllers/TermController.js";
 
 export const RESERVED_CORE_PREFIXES = [
   "/health",
@@ -269,6 +270,13 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       uploadsDir,
       emitEvent,
       applyFilters
+    });
+
+    const termController = p.injector.get<TermController>(TermController);
+    termController?.setDependencies({
+      db: db?.db,
+      applyFilters,
+      emitEvent
     });
 
     const rawApp = p.app.rawApp as Express;
