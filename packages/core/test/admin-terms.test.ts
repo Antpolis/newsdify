@@ -7,10 +7,11 @@ import { fileURLToPath } from "node:url";
 import { createWebsiteRuntime, type WebsiteRuntime } from "../src/runtime.js";
 import { createDatabase, type DatabaseConnection } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
-import { users, media, terms } from "../src/db/schema.js";
-import { hashPassword } from "../src/admin/crypto.js";
+import { users, media, terms } from "../src/db/schema/index.ts";
+import { hashPassword } from "../src/ulti/password.ulti.ts";
 import { canPerform } from "../src/admin/rbac.js";
-import { isValidUuid, TermServiceError } from "../src/admin/term-service.js";
+import { validate as isUuid } from "uuid";
+import { TermServiceError } from "../src/repo/term.repo.ts";
 import { eq } from "drizzle-orm";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -28,9 +29,9 @@ function getTestDbConfig() {
 
 describe("Term CRUD unit checks (offline)", () => {
   it("validates UUID strings accurately", () => {
-    assert.equal(isValidUuid("550e8400-e29b-41d4-a716-446655440000"), true);
-    assert.equal(isValidUuid("not-a-uuid"), false);
-    assert.equal(isValidUuid(""), false);
+    assert.equal(isUuid("550e8400-e29b-41d4-a716-446655440000"), true);
+    assert.equal(isUuid("not-a-uuid"), false);
+    assert.equal(isUuid(""), false);
   });
 
   it("constructs TermServiceError with status and code", () => {
@@ -71,7 +72,7 @@ describe("Term CRUD API integration (Postgres)", { skip: !TEST_DB_HOST }, () => 
   const hooksTriggered: Array<{ type: string; hook: string; payload: unknown }> = [];
 
   async function loginAs(email: string, password: string): Promise<string> {
-    const res = await fetch(`${baseUrl}/api/admin/auth/login`, {
+    const res = await fetch(`${baseUrl}/api/auth/login`, {
       method: "POST",
       headers: {
         "content-type": "application/json",

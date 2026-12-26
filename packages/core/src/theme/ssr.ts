@@ -4,7 +4,7 @@ import {
   NEWSDIFY_PAGE_CONTEXT,
   NEWSDIFY_UI_COMPONENTS,
   type PublicPageContext
-} from "@newsdify/ui";
+} from "@newsdify/sdk/ui";
 
 export interface CompiledThemeModule {
   layout?: Component;

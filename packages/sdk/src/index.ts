@@ -1,3 +1,7 @@
+import type { EventCallback, FilterCallback } from "./hooks/index.ts";
+
+export * from "./hooks/index.ts";
+
 export interface PluginPermissions {
   collections?: string[];
   routesPrefix?: string;
@@ -10,24 +14,6 @@ export interface PluginManifest {
   entry: string;
   permissions: PluginPermissions;
 }
-
-export interface BaseHook<TInput = unknown, TOutput = null> {
-  readonly name: string;
-  readonly kind: TOutput extends null ? "event" : "filter";
-  readonly _input?: TInput;
-  readonly _output?: TOutput;
-}
-
-export type HookCallback<TInput = unknown, TOutput = null> =
-  TOutput extends null
-    ? (payload: TInput) => void | null | Promise<void | null>
-    : (value: TInput) => TOutput | Promise<TOutput>;
-
-export type EventHook<TInput = unknown> = BaseHook<TInput, null>;
-export type FilterHook<TInput = unknown, TOutput = TInput> = BaseHook<TInput, TOutput>;
-
-export type EventCallback<T = unknown> = (payload: T) => void | Promise<void>;
-export type FilterCallback<T = unknown> = (value: T) => T | Promise<T>;
 
 export interface RouteRequest {
   params: Record<string, string>;

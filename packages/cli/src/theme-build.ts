@@ -161,7 +161,7 @@ export async function buildAndScanTheme(
       ssrEmitAssets: true,
       cssCodeSplit: false,
       rollupOptions: {
-        external: ["vue", /^vue\//, /^@vue\//, "@newsdify/ui", /^@newsdify\/ui\//],
+        external: ["vue", /^vue\//, /^@vue\//, "@newsdify/sdk", /^@newsdify\/sdk\//],
         output: {
           format: "esm",
           entryFileNames: "theme.mjs",

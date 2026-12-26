@@ -2,8 +2,8 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import type { Request, Response } from "express";
 import type { NewsdifyDatabase } from "../db/client.js";
-import { user_sessions, users } from "../db/schema.js";
-import { hashPassword, hashSessionToken, parseCookies } from "./crypto.js";
+import { user_sessions, users } from "../db/schema/index.ts";
+import { hashPassword, hashSessionToken } from "../ulti/password.ulti.ts";
 import { canPerform, type AdminPermission, type ResourceOwnerContext } from "./rbac.js";
 
 export const SESSION_COOKIE_NAME = "newsdify_session";
@@ -214,12 +214,12 @@ export function getClientIp(req: Request): string {
 
 export async function authenticateRequest(
   db: NewsdifyDatabase,
-  req: Pick<Request, "headers">
+  req: Pick<Request, "cookies">
 ): Promise<AuthenticatedSession | null> {
-  const cookies = parseCookies(
-    typeof req.headers.cookie === "string" ? req.headers.cookie : undefined
-  );
-  const rawToken = cookies[SESSION_COOKIE_NAME];
+  const rawToken =
+    typeof req.cookies?.[SESSION_COOKIE_NAME] === "string"
+      ? req.cookies[SESSION_COOKIE_NAME]
+      : undefined;
   if (!rawToken) {
     return null;
   }

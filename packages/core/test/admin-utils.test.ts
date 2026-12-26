@@ -5,7 +5,6 @@ import {
   verifyPassword,
   hashSessionToken,
   generateSessionToken,
-  parseCookies,
   slugify,
   renderMarkdownToHtml,
   sanitizeHtml,
@@ -40,19 +39,6 @@ describe("crypto and cookie helpers", () => {
     assert.match(hash1, /^[0-9a-f]{64}$/);
     assert.equal(hash1, hash2);
     assert.notEqual(hash1, token);
-  });
-
-  it("parses Cookie headers cleanly", () => {
-    assert.deepEqual(parseCookies(undefined), {});
-    assert.deepEqual(parseCookies(""), {});
-    assert.deepEqual(
-      parseCookies("newsdify_session=abc123; theme=light; note=a%20b%3Dc"),
-      {
-        newsdify_session: "abc123",
-        theme: "light",
-        note: "a b=c"
-      }
-    );
   });
 });
 

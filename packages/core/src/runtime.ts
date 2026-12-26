@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { pathToFileURL, fileURLToPath } from "node:url";
+import cookieParser from "cookie-parser";
 import express, { type Express } from "express";
 import { PlatformExpress } from "@tsed/platform-express";
 import { PlatformBuilder } from "@tsed/platform-http";
@@ -28,12 +29,12 @@ import {
   type LoadedTheme
 } from "./theme/index.js";
 import { TsedServer } from "./TsedServer.js";
-import { AuthController } from "./controllers/AuthController.js";
-import { ContentController } from "./controllers/ContentController.js";
-import { HealthController } from "./controllers/HealthController.js";
-import { MediaController } from "./controllers/MediaController.js";
-import { MetaController } from "./controllers/MetaController.js";
-import { TermController } from "./controllers/TermController.js";
+import { AuthController } from "./controllers/api/AuthController.js";
+import { ContentController } from "./controllers/api/ContentController.js";
+import { HealthController } from "./controllers/api/HealthController.js";
+import { MediaController } from "./controllers/api/MediaController.js";
+import { MetaController } from "./controllers/api/MetaController.js";
+import { TermController } from "./controllers/api/TermController.js";
 
 export const RESERVED_CORE_PREFIXES = [
   "/health",
@@ -70,8 +71,8 @@ export interface WebsiteRuntimeOptions {
 
 function resolveDefaultAdminDistDir(): string | undefined {
   const candidates = [
-    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../admin/dist"),
-    path.resolve(process.cwd(), "packages/admin/dist")
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "ui"),
+    path.resolve(process.cwd(), "packages/core/dist/ui")
   ];
   for (const distDir of candidates) {
     if (existsSync(path.join(distDir, "index.html"))) {
@@ -100,6 +101,7 @@ export interface WebsiteRuntime {
 export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRuntime {
   const app = express();
   app.use(express.json());
+  app.use(cookieParser());
   const pluginRouter = express.Router();
 
   const enableLog = options?.logger ?? false;

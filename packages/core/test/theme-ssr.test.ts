@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { defineComponent, h, inject, resolveComponent } from "vue";
-import { NEWSDIFY_PAGE_CONTEXT, type PublicPageContext } from "@newsdify/ui";
+import { NEWSDIFY_PAGE_CONTEXT, type PublicPageContext } from "@newsdify/sdk/ui";
 import { renderThemePage, type CompiledThemeModule } from "../src/theme/ssr.js";
 
 function baseContext(overrides?: Partial<PublicPageContext>): PublicPageContext {

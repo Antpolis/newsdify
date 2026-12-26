@@ -1,7 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
-  ADMIN_HOOKS,
   contentTypeRegistry,
   contentStatusRegistry,
   termTaxonomyRegistry,
@@ -123,33 +122,5 @@ describe("RBAC policy", () => {
   it("denies all permissions for unknown roles", () => {
     assert.deepEqual(getRolePermissions("guest"), []);
     assert.equal(canPerform(unknown, "content:read"), false);
-  });
-});
-
-describe("ADMIN_HOOKS typed map", () => {
-  it("defines all SPEC-002 §11.6 Auth, Term, Media, and Content hooks with correct kind", () => {
-    assert.equal(ADMIN_HOOKS.authLoggedIn.name, "auth.loggedIn");
-    assert.equal(ADMIN_HOOKS.authLoggedIn.kind, "event");
-    assert.equal(ADMIN_HOOKS.authLoggedOut.name, "auth.loggedOut");
-    assert.equal(ADMIN_HOOKS.authLoggedOut.kind, "event");
-
-    assert.equal(ADMIN_HOOKS.termBeforeSave.name, "term.beforeSave");
-    assert.equal(ADMIN_HOOKS.termBeforeSave.kind, "filter");
-    assert.equal(ADMIN_HOOKS.termCreated.kind, "event");
-    assert.equal(ADMIN_HOOKS.termUpdated.kind, "event");
-    assert.equal(ADMIN_HOOKS.termDeleted.kind, "event");
-
-    assert.equal(ADMIN_HOOKS.mediaBeforeUpload.name, "media.beforeUpload");
-    assert.equal(ADMIN_HOOKS.mediaBeforeUpload.kind, "filter");
-    assert.equal(ADMIN_HOOKS.mediaUploaded.kind, "event");
-    assert.equal(ADMIN_HOOKS.mediaDeleted.kind, "event");
-
-    assert.equal(ADMIN_HOOKS.contentBodyHtml.name, "content.bodyHtml");
-    assert.equal(ADMIN_HOOKS.contentBodyHtml.kind, "filter");
-    assert.equal(ADMIN_HOOKS.contentBeforeCreate.kind, "filter");
-    assert.equal(ADMIN_HOOKS.contentBeforeUpdate.kind, "filter");
-    assert.equal(ADMIN_HOOKS.contentCreated.kind, "event");
-    assert.equal(ADMIN_HOOKS.contentUpdated.kind, "event");
-    assert.equal(ADMIN_HOOKS.contentDeleted.kind, "event");
   });
 });

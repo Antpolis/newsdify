@@ -9,10 +9,10 @@ import { eq } from "drizzle-orm";
 import { PermissionError } from "../src/data.js";
 import { createDatabase, resolveDatabaseConfig } from "../src/db/index.js";
 import { runMigrations } from "../src/db/migrate.js";
-import { user_sessions, users } from "../src/db/schema.js";
+import { user_sessions, users } from "../src/db/schema/index.ts";
 import { createWebsiteRuntime } from "../src/runtime.js";
+import { AUTH_LOGGED_IN_EVENT, AUTH_LOGGED_OUT_EVENT } from "../src/hooks/index.js";
 import {
-  ADMIN_HOOKS,
   LoginRateLimiter,
   SESSION_COOKIE_NAME,
   buildClearSessionCookie,
@@ -164,7 +164,7 @@ describe("admin auth unit tests", () => {
       const unknownBody = (await unknownRes.json()) as { error?: string; message?: string };
       assert.ok(unknownBody.error || unknownBody.message);
 
-      const meRes = await fetch(`${baseUrl}/api/admin/auth/me`);
+      const meRes = await fetch(`${baseUrl}/api/auth/me`);
       assert.equal(meRes.status, 503);
       assert.match(meRes.headers.get("content-type") ?? "", /application\/json/);
 
@@ -201,8 +201,8 @@ describe("admin auth postgres integration tests", { skip: !hasTestDbEnv() }, () 
       path.join(pluginDir, "index.mjs"),
       `export default {
         setup(ctx) {
-          ctx.events.on("${ADMIN_HOOKS.authLoggedIn.name}", (p) => { globalThis.__authSpy?.push({ name: "auth.loggedIn", payload: p }); });
-          ctx.events.on("${ADMIN_HOOKS.authLoggedOut.name}", (p) => { globalThis.__authSpy?.push({ name: "auth.loggedOut", payload: p }); });
+          ctx.events.on("${AUTH_LOGGED_IN_EVENT}", (p) => { globalThis.__authSpy?.push({ name: "auth.loggedIn", payload: p }); });
+          ctx.events.on("${AUTH_LOGGED_OUT_EVENT}", (p) => { globalThis.__authSpy?.push({ name: "auth.loggedOut", payload: p }); });
         }
       };`
     );
@@ -242,11 +242,11 @@ describe("admin auth postgres integration tests", { skip: !hasTestDbEnv() }, () 
       const baseUrl = `http://127.0.0.1:${port}`;
 
       // 3. Unauthenticated /me and /meta return 401
-      assert.equal((await fetch(`${baseUrl}/api/admin/auth/me`)).status, 401);
+      assert.equal((await fetch(`${baseUrl}/api/auth/me`)).status, 401);
       assert.equal((await fetch(`${baseUrl}/api/admin/meta`)).status, 401);
 
       // 4. CSRF check rejects login without header/same-origin
-      const csrfRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
+      const csrfRes = await fetch(`${baseUrl}/api/auth/login`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email: "admin@newsdify.local", password: testPassword })
@@ -254,7 +254,7 @@ describe("admin auth postgres integration tests", { skip: !hasTestDbEnv() }, () 
       assert.equal(csrfRes.status, 403);
 
       // 5. Login succeeds with X-Requested-With: newsdify-admin
-      const loginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
+      const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
         method: "POST",
         headers: {
           "content-type": "application/json",
@@ -278,7 +278,7 @@ describe("admin auth postgres integration tests", { skip: !hasTestDbEnv() }, () 
       assert.ok(emittedEvents.some((e) => e.name === "auth.loggedIn"));
 
       // 6. /me returns user + permissions and /meta returns registries
-      const meRes = await fetch(`${baseUrl}/api/admin/auth/me`, {
+      const meRes = await fetch(`${baseUrl}/api/auth/me`, {
         headers: { cookie: cookiePair }
       });
       assert.equal(meRes.status, 200);
@@ -314,7 +314,7 @@ describe("admin auth postgres integration tests", { skip: !hasTestDbEnv() }, () 
       assert.equal(canPerform({ id: authorId, role: "author" }, "content:update", { authorId: randomUUID() }), false);
 
       // 8. Logout revokes session and subsequent /me returns 401
-      const logoutRes = await fetch(`${baseUrl}/api/admin/auth/logout`, {
+      const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
         method: "POST",
         headers: {
           cookie: cookiePair,
@@ -329,7 +329,7 @@ describe("admin auth postgres integration tests", { skip: !hasTestDbEnv() }, () 
         .where(eq(user_sessions.id, sessions[0]!.id));
       assert.ok(revokedRow?.revokedAt);
       assert.equal(
-        (await fetch(`${baseUrl}/api/admin/auth/me`, { headers: { cookie: cookiePair } })).status,
+        (await fetch(`${baseUrl}/api/auth/me`, { headers: { cookie: cookiePair } })).status,
         401
       );
 
@@ -345,7 +345,7 @@ describe("admin auth postgres integration tests", { skip: !hasTestDbEnv() }, () 
       });
       assert.equal(
         (
-          await fetch(`${baseUrl}/api/admin/auth/me`, {
+          await fetch(`${baseUrl}/api/auth/me`, {
             headers: { cookie: `${SESSION_COOKIE_NAME}=${expiredToken}` }
           })
         ).status,

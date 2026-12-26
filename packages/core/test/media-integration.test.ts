@@ -7,10 +7,9 @@ import { after, before, describe, it } from "node:test";
 import { eq } from "drizzle-orm";
 import { createDatabase, type DatabaseConnection } from "../src/db/client.js";
 import { runMigrations } from "../src/db/migrate.js";
-import { content_media, contents, media, terms, users } from "../src/db/schema.js";
+import { content_media, contents, media, terms, users } from "../src/db/schema/index.ts";
 import { createWebsiteRuntime, type WebsiteRuntime } from "../src/runtime.js";
-import { hashPassword } from "../src/admin/crypto.js";
-import { ADMIN_HOOKS } from "../src/admin/hooks.js";
+import { hashPassword } from "../src/ulti/password.ulti.ts";
 
 const hasTestDb = Boolean(
   process.env.NEWSDIFY_TEST_DB_HOST &&
@@ -25,7 +24,7 @@ const PNG_1X1 = Buffer.from(
 );
 
 async function loginAs(baseUrl: string, email: string, password: string): Promise<string> {
-  const res = await fetch(`${baseUrl}/api/admin/auth/login`, {
+  const res = await fetch(`${baseUrl}/api/auth/login`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",

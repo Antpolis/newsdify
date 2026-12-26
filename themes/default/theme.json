@@ -1,7 +1,0 @@
-{
-  "id": "default",
-  "name": "Newsdify Default Theme",
-  "version": "0.1.0",
-  "entry": "dist/theme.mjs",
-  "css": "dist/theme.css"
-}

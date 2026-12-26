@@ -5,7 +5,11 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 import {
-  ADMIN_HOOKS,
+  CONTENT_CREATED_EVENT,
+  CONTENT_DELETED_EVENT,
+  CONTENT_UPDATED_EVENT
+} from "../src/hooks/index.js";
+import {
   ContentService,
   buildSessionCookie,
   generateSessionToken,
@@ -15,7 +19,7 @@ import {
   sanitizeHtml
 } from "../src/admin/index.js";
 import { createDatabase, runMigrations, type DatabaseConnection } from "../src/db/index.js";
-import { user_sessions, users } from "../src/db/schema.js";
+import { user_sessions, users } from "../src/db/schema/index.ts";
 import { createWebsiteRuntime, type WebsiteRuntime } from "../src/runtime.js";
 
 const testDbHost = process.env.NEWSDIFY_TEST_DB_HOST;
@@ -188,7 +192,7 @@ describe(
       term2Id = ((await t2Res.json()) as { id: string }).id;
 
       // Seed two media items directly in DB
-      const { media } = await import("../src/db/schema.js");
+      const { media } = await import("../src/db/schema/index.ts");
       media1Id = randomUUID();
       media2Id = randomUUID();
       const now = new Date();
@@ -442,9 +446,9 @@ describe(
       await service.updateContent(created.id, { title: "Hook Test Page 2" }, authorAId);
       await service.deleteContent(created.id, authorAId);
       assert.deepEqual(localEvents, [
-        ADMIN_HOOKS.contentCreated.name,
-        ADMIN_HOOKS.contentUpdated.name,
-        ADMIN_HOOKS.contentDeleted.name
+        CONTENT_CREATED_EVENT,
+        CONTENT_UPDATED_EVENT,
+        CONTENT_DELETED_EVENT
       ]);
       assert.equal(hookEvents.length, 0);
     });

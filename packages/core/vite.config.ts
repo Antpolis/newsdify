@@ -11,9 +11,7 @@ const external = [
   "vue",
   /^vue\//,
   /^@vue\//,
-  "path-to-regexp",
-  "@newsdify/ui",
-  /^@newsdify\/ui\//
+  "path-to-regexp"
 ];
 
 export default defineConfig({

@@ -14,7 +14,7 @@ export {
   settings,
   redirects,
   plugin_records
-} from "./schema.js";
+} from "./schema/index.ts";
 export {
   resolveDatabaseConfig,
   validateDatabaseConfig,

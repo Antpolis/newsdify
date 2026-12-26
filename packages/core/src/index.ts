@@ -9,7 +9,7 @@ export {
 export { captureAndStripSecrets } from "./secrets.js";
 export { startWebsiteServer } from "./server.js";
 export { TsedServer } from "./TsedServer.js";
-export { HealthController } from "./controllers/HealthController.js";
+export { HealthController } from "./controllers/api/HealthController.js";
 export type { StartServerOptions, DatabaseConfig, SiteConfig } from "./interfaces/index.js";
 export {
   schema,

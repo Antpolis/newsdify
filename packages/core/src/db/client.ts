@@ -1,8 +1,10 @@
 import pg from "pg";
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import type { DatabaseConfig } from "../interfaces/index.js";
-import { schema } from "./schema.js";
+import { schema } from "./schema/index.ts";
 import { toPoolConfig } from "./config.js";
+
+export const NEWSDIFY_DB = Symbol("NEWSDIFY_DB");
 
 export type NewsdifyDatabase = NodePgDatabase<typeof schema>;
 

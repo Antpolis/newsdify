@@ -6,7 +6,6 @@ import {
 } from "@newsdify/core";
 import { buildAndScanPlugin } from "./plugin-build.js";
 import { buildAndScanTheme } from "./theme-build.js";
-import { lintSdkComponentsInWorkspace } from "./sdk-component-lint.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const command = args[0];
@@ -38,7 +37,6 @@ Usage:
   newsdify db migrate [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>]
   newsdify plugin build <plugin-dir> [--out <site/default/plugins/id>]
   newsdify theme build <theme-dir> [--out <site/default/themes/id>]
-  newsdify lint [--root <workspace-dir>]
 `);
 }
 
@@ -132,17 +130,6 @@ if (command === "start" || command === "dev") {
     console.error(err instanceof Error ? err.message : String(err));
     process.exit(1);
   }
-} else if (command === "lint") {
-  const rootDir = getFlag("--root") ?? process.cwd();
-  const findings = await lintSdkComponentsInWorkspace(rootDir);
-  if (findings.length > 0) {
-    console.error("SDK component lint failed:");
-    for (const f of findings) {
-      console.error(`  [${f.rule}] ${f.file}: ${f.message}`);
-    }
-    process.exit(1);
-  }
-  console.log("SDK component lint passed: all SDK components follow the N prefix convention.");
 } else {
   console.error(`Unknown command: ${args.join(" ")}`);
   printHelp();

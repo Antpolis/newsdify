@@ -8,7 +8,7 @@ import type {
   PublicPagination,
   PublicSite,
   PublicTermSummary
-} from "@newsdify/ui";
+} from "@newsdify/sdk/ui";
 import {
   content_terms,
   contents,
