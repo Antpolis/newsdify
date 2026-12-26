@@ -1,5 +1,9 @@
 #!/usr/bin/env node
-import { startWebsiteServer } from "@newsdify/core";
+import {
+  resolveDatabaseConfig,
+  runMigrations,
+  startWebsiteServer
+} from "@newsdify/core";
 import { buildAndScanPlugin } from "./plugin-build.js";
 import { lintSdkComponentsInWorkspace } from "./sdk-component-lint.js";
 
@@ -14,12 +18,23 @@ function getFlag(name: string): string | undefined {
   return undefined;
 }
 
+function sanitizeMessage(message: string, secrets: Array<string | undefined>): string {
+  let result = message;
+  for (const secret of secrets) {
+    if (secret && secret.length > 0) {
+      result = result.replaceAll(secret, "[REDACTED]");
+    }
+  }
+  return result;
+}
+
 function printHelp() {
   console.log(`newsdify CLI
 
 Usage:
   newsdify start [--site ./site] [--plugins-dir <dir>] [--uploads-dir <dir>] [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>] [--port 3000]
   newsdify dev   [--site ./site] [--plugins-dir <dir>] [--uploads-dir <dir>] [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>] [--port 3000]
+  newsdify db migrate [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>]
   newsdify plugin build <plugin-dir> [--out <site/plugins/id>]
   newsdify lint [--root <workspace-dir>]
 `);
@@ -57,6 +72,32 @@ if (command === "start" || command === "dev") {
     port,
     logger: true
   });
+} else if (command === "db" && args[1] === "migrate") {
+  const dbHost = getFlag("--db-host");
+  const dbPortFlag = getFlag("--db-port");
+  const dbUser = getFlag("--db-user");
+  const dbPassword = getFlag("--db-password");
+  const dbName = getFlag("--db-name");
+  const secrets = [dbPassword, process.env.NEWSDIFY_SECRET_DB_PASSWORD];
+
+  try {
+    const dbConfig = resolveDatabaseConfig({
+      ...(dbHost !== undefined ? { host: dbHost } : {}),
+      ...(dbPortFlag !== undefined ? { port: Number(dbPortFlag) } : {}),
+      ...(dbUser !== undefined ? { username: dbUser } : {}),
+      ...(dbPassword !== undefined ? { password: dbPassword } : {}),
+      ...(dbName !== undefined ? { database: dbName } : {})
+    });
+
+    await runMigrations(dbConfig);
+    console.log(
+      `Migrations applied successfully for database "${dbConfig.database}" on ${dbConfig.host}:${dbConfig.port}.`
+    );
+  } catch (err: unknown) {
+    const rawMessage = err instanceof Error ? err.message : String(err);
+    console.error(sanitizeMessage(rawMessage, secrets));
+    process.exit(1);
+  }
 } else if (command === "plugin" && args[1] === "build") {
   const targetDir = args[2];
   if (!targetDir) {
