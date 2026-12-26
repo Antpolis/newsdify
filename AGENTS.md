@@ -68,7 +68,7 @@ pnpm dev                                                              # Start lo
 
 - **`spec/<id>`** (e.g. `spec/SPEC-001`): Main worktree branch for a spec/milestone.
 - **`issue/<id>`** (e.g. `issue/1`): Task branch for an individual GitHub issue; opens PR and merges into its parent `spec/<id>` worktree branch.
-- **`spec/<id>` → `main` (`master`):** Once the spec is verified, the `spec/<id>` worktree branch merges into the production base branch.
+- **`spec/<id>` → `master`:** Once the spec is verified, the `spec/<id>` worktree branch merges into `master`.
 - **`dev`:** Shared integration branch used for development and UAT.
 
 ## Model Selection by Workload
