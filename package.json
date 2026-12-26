@@ -1,0 +1,17 @@
+{
+  "name": "newsdify",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "pnpm --filter @newsdify/sdk build && pnpm --filter @newsdify/core build && pnpm --filter @newsdify/cli build",
+    "test": "pnpm --filter @newsdify/core test && pnpm --filter @newsdify/cli test",
+    "lint": "node packages/cli/dist/bin.js lint",
+    "newsdify": "node packages/cli/dist/bin.js",
+    "dev": "node packages/cli/dist/bin.js dev --site ./site"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2",
+    "vite": "^8.4.6"
+  }
+}

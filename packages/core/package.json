@@ -1,0 +1,33 @@
+{
+  "name": "@newsdify/core",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "vite build && tsc -p tsconfig.json --emitDeclarationOnly",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@newsdify/sdk": "workspace:*",
+    "@tsed/core": "^8.53.5",
+    "@tsed/di": "^8.53.5",
+    "@tsed/logger": "^8.0.7",
+    "@tsed/platform-express": "^8.53.5",
+    "@tsed/platform-http": "^8.53.5",
+    "@tsed/schema": "^8.53.5",
+    "express": "^5.1.0",
+    "reflect-metadata": "^0.2.2"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.1",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2"
+  }
+}

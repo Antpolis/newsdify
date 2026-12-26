@@ -1,0 +1,109 @@
+# Newsdify
+
+A fresh approach to **rethinking the CMS** — built with **TypeScript**, **Node.js**, **Express.js**, and **PostgreSQL**.
+
+Newsdify treats the **website** as the unit of execution, isolation, deployment, and scaling — using in-process, pre-bundled ESM plugins with graceful process replacement and strict supply-chain security guardrails.
+
+---
+
+## Prerequisites
+
+- **Node.js** 22+ (LTS)
+- **pnpm** 9+
+- **PostgreSQL** (required for production databases; the prototype runtime currently includes an in-memory store for local testing)
+
+---
+
+## Quick Start
+
+```bash
+# 1. Install dependencies
+pnpm install
+
+# 2. Build all packages (sdk, core, cli)
+pnpm build
+
+# 3. Bundle, security-scan, and install the sample plugin into site/plugins/
+pnpm newsdify plugin build plugins/commerce --out site/plugins/commerce
+
+# 4. Start the local development server
+pnpm dev
+```
+
+Once running, check the health and readiness endpoints:
+
+- `GET http://localhost:3000/health`
+- `GET http://localhost:3000/ready`
+- `GET http://localhost:3000/plugins/commerce/products`
+
+### Running with the CLI
+
+```bash
+pnpm newsdify start \
+  --site ./site \
+  --plugins-dir ./site/plugins \
+  --uploads-dir ./site/uploads \
+  --db-host localhost \
+  --db-port 5432 \
+  --db-user newsdify \
+  --db-password secret \
+  --db-name newsdify \
+  --port 3000
+```
+
+You can also pass database credentials via `NEWSDIFY_SECRET_DB_*` environment variables (`_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_NAME`). Core strips all `NEWSDIFY_SECRET_*` variables from `process.env` before loading any plugin code.
+
+---
+
+## How to Develop
+
+### Repository Layout
+
+```text
+packages/
+  sdk/      # @newsdify/sdk  — zero-dependency plugin contract
+  core/     # @newsdify/core — Express.js website runtime
+  cli/      # @newsdify/cli  — unified `newsdify` CLI (start, dev, plugin build, lint)
+plugins/    # Plugin source workspaces (e.g. plugins/commerce)
+site/       # Site-owned content (config, plugins, themes, uploads)
+docs/       # Architecture docs and ADRs
+```
+
+### Creating a Plugin
+
+1. Create `plugins/<id>/plugin.json` declaring the plugin's `id`, `name`, `version`, `entry` (`./dist/index.mjs`), and required `permissions` (`collections`, `routesPrefix`).
+2. Create `plugins/<id>/src/index.ts` using `definePlugin` from `@newsdify/sdk`.
+3. Bundle, security-scan, and install it into `site/plugins/`:
+
+```bash
+pnpm newsdify plugin build plugins/<id> --out site/plugins/<id>
+```
+
+The static scanner blocks forbidden APIs (`child_process`, raw `fs`/`net`/`vm`, `process.env`, `eval`, `new Function`).
+
+---
+
+## How to Test
+
+Run the automated test suite for `@newsdify/core` and `@newsdify/cli`:
+
+```bash
+pnpm test
+```
+
+Run a full build, test, and lint check:
+
+```bash
+pnpm build && pnpm test && pnpm lint
+```
+
+---
+
+## Documentation
+
+- [Architecture & Technical Direction](docs/architecture.md)
+- [Data Architecture (PostgreSQL Schema)](docs/data-architecture.md)
+- [ADR-001: In-Process Plugin Architecture](docs/adr/ADR-001-in-process-plugin-architecture.md)
+- [ADR-002: Plugin Packaging & Supply-Chain Security](docs/adr/ADR-002-plugin-packaging-and-supply-chain-security.md)
+- [ADR-003: Controlled Content Routing & Vue Themes](docs/adr/ADR-003-controlled-routing-and-vue-themes.md)
+- [AGENTS.md](AGENTS.md) — Guide for AI coding agents working in this repo.

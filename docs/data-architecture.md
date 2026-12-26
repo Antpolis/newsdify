@@ -1,0 +1,196 @@
+# Newsdify Data Architecture
+
+Newsdify uses **PostgreSQL** as its sole database engine with **Drizzle ORM** (`drizzle-orm` + `pg` + `drizzle-kit`) for schema definitions, typed queries, and SQL migrations, using **one database (or schema) per website** matching the per-site isolation model in [architecture.md](architecture.md).
+
+---
+
+## 1. Core Principles
+
+1. **One database per website:** No `site_id` column is required on core tables, keeping queries, backups, restores, and tenant isolation simple.
+2. **No PostgreSQL `ENUM` types and no SQL `DEFAULT` values:** Extensible fields (`type`, `role`, `status`, `taxonomy`, token `type`) are plain `text` so developers and plugins can register new types and roles without DDL migrations. All default values and validation live in TypeScript application code.
+3. **Separate entity metadata tables with 1 row per namespace:** `content_metadata` and `term_metadata` store one `jsonb` row per `(entity_id, namespace)` (`'core'` or `pluginId`), preserving real `FOREIGN KEY ... ON DELETE CASCADE` constraints while avoiding EAV row explosion.
+4. **Managed plugin collections (`plugin_records`):** Plugins interact only with `ctx.data` backed by `plugin_records` (`jsonb`), scoped by `(plugin_id, collection)`. Plugins never run raw SQL or DDL migrations.
+5. **Hashed secrets & tokens only:** Never persist plaintext passwords, session tokens, or API tokens — store only `password_hash` and `token_hash`.
+6. **Native full-text search:** `contents.body` (`text`) stores rendered HTML for display, while `contents.body_text` (`text`) stores the plain text or Markdown entered in the editor and feeds a generated `search_vector` (`tsvector` + GIN index) for fast, ranked full-text search.
+
+---
+
+## 2. Base PostgreSQL Schema (14 Tables)
+
+### Core Entities
+
+```sql
+CREATE TABLE users (
+  id             uuid PRIMARY KEY,
+  email          text NOT NULL UNIQUE,
+  name           text NOT NULL,
+  role           text NOT NULL,
+  password_hash  text NOT NULL,
+  created_at     timestamptz NOT NULL,
+  updated_at     timestamptz NOT NULL
+);
+
+CREATE TABLE user_sessions (
+  id            uuid PRIMARY KEY,
+  user_id       uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash    text NOT NULL UNIQUE,
+  ip_address    text,
+  user_agent    text,
+  expires_at    timestamptz NOT NULL,
+  last_used_at  timestamptz NOT NULL,
+  revoked_at    timestamptz,
+  created_at    timestamptz NOT NULL
+);
+
+CREATE INDEX idx_user_sessions_user ON user_sessions (user_id);
+CREATE INDEX idx_user_sessions_expires ON user_sessions (expires_at);
+
+CREATE TABLE user_tokens (
+  id            uuid PRIMARY KEY,
+  user_id       uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type          text NOT NULL,
+  name          text NOT NULL,
+  token_hash    text NOT NULL UNIQUE,
+  scopes        jsonb NOT NULL,
+  expires_at    timestamptz,
+  last_used_at  timestamptz,
+  revoked_at    timestamptz,
+  created_at    timestamptz NOT NULL
+);
+
+CREATE INDEX idx_user_tokens_user_type ON user_tokens (user_id, type);
+CREATE INDEX idx_user_tokens_expires ON user_tokens (expires_at);
+
+CREATE TABLE media (
+  id             uuid PRIMARY KEY,
+  path           text NOT NULL UNIQUE,
+  mime_type      text NOT NULL,
+  size_bytes     bigint NOT NULL,
+  width          int,
+  height         int,
+  alt            text NOT NULL,
+  created_at     timestamptz NOT NULL
+);
+
+CREATE TABLE terms (
+  id              uuid PRIMARY KEY,
+  taxonomy        text NOT NULL,
+  slug            text NOT NULL,
+  name            text NOT NULL,
+  description     text NOT NULL,
+  parent_id       uuid REFERENCES terms(id) ON DELETE SET NULL,
+  cover_media_id  uuid REFERENCES media(id) ON DELETE SET NULL,
+  created_at      timestamptz NOT NULL,
+  updated_at      timestamptz NOT NULL,
+  UNIQUE (taxonomy, slug)
+);
+
+CREATE TABLE contents (
+  id              uuid PRIMARY KEY,
+  type            text NOT NULL,
+  slug            text NOT NULL,
+  title           text NOT NULL,
+  excerpt         text NOT NULL,
+  body            text NOT NULL,
+  body_text       text NOT NULL,
+  search_vector   tsvector GENERATED ALWAYS AS (
+                    setweight(to_tsvector('simple', coalesce(title, '')), 'A') ||
+                    setweight(to_tsvector('simple', coalesce(excerpt, '')), 'B') ||
+                    setweight(to_tsvector('simple', coalesce(body_text, '')), 'C')
+                  ) STORED,
+  status          text NOT NULL,
+  author_id       uuid REFERENCES users(id) ON DELETE SET NULL,
+  cover_media_id  uuid REFERENCES media(id) ON DELETE SET NULL,
+  published_at    timestamptz,
+  created_at      timestamptz NOT NULL,
+  updated_at      timestamptz NOT NULL,
+  UNIQUE (type, slug)
+);
+
+CREATE INDEX idx_contents_search ON contents USING GIN (search_vector);
+CREATE INDEX idx_contents_status_published ON contents (type, status, published_at DESC);
+```
+
+### Namespaced Metadata & Relationships
+
+```sql
+CREATE TABLE content_metadata (
+  content_id   uuid NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+  namespace    text NOT NULL,
+  data         jsonb NOT NULL,
+  updated_at   timestamptz NOT NULL,
+  PRIMARY KEY (content_id, namespace)
+);
+
+CREATE TABLE term_metadata (
+  term_id      uuid NOT NULL REFERENCES terms(id) ON DELETE CASCADE,
+  namespace    text NOT NULL,
+  data         jsonb NOT NULL,
+  updated_at   timestamptz NOT NULL,
+  PRIMARY KEY (term_id, namespace)
+);
+
+CREATE TABLE content_terms (
+  content_id   uuid NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+  term_id      uuid NOT NULL REFERENCES terms(id) ON DELETE CASCADE,
+  is_primary   boolean NOT NULL,
+  PRIMARY KEY (content_id, term_id)
+);
+
+CREATE TABLE content_media (
+  content_id   uuid NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+  media_id     uuid NOT NULL REFERENCES media(id) ON DELETE RESTRICT,
+  role         text NOT NULL,
+  position     int NOT NULL,
+  PRIMARY KEY (content_id, media_id, role)
+);
+
+CREATE TABLE media_terms (
+  media_id     uuid NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+  term_id      uuid NOT NULL REFERENCES terms(id) ON DELETE CASCADE,
+  PRIMARY KEY (media_id, term_id)
+);
+
+CREATE INDEX idx_content_metadata_ns ON content_metadata (namespace);
+CREATE INDEX idx_term_metadata_ns ON term_metadata (namespace);
+CREATE INDEX idx_content_media_media ON content_media (media_id);
+```
+
+### Settings, Routing & Plugin Collections
+
+```sql
+CREATE TABLE settings (
+  namespace    text PRIMARY KEY,
+  data         jsonb NOT NULL,
+  updated_at   timestamptz NOT NULL
+);
+
+CREATE TABLE redirects (
+  id           uuid PRIMARY KEY,
+  from_path    text NOT NULL UNIQUE,
+  to_path      text NOT NULL,
+  status_code  smallint NOT NULL,
+  created_at   timestamptz NOT NULL
+);
+
+CREATE TABLE plugin_records (
+  id           uuid PRIMARY KEY,
+  plugin_id    text NOT NULL,
+  collection   text NOT NULL,
+  data         jsonb NOT NULL,
+  created_at   timestamptz NOT NULL,
+  updated_at   timestamptz NOT NULL
+);
+
+CREATE INDEX idx_plugin_records_scope ON plugin_records (plugin_id, collection);
+CREATE INDEX idx_plugin_records_data ON plugin_records USING GIN (data jsonb_path_ops);
+```
+
+---
+
+## 3. Relationship & Usage Notes
+
+- **Routing & Themes:** `redirects`, `contents`, `terms`, and `settings` back `resolveUrl()` and Vue theme rendering in [ADR-003](adr/ADR-003-controlled-routing-and-vue-themes.md).
+- **Media ↔ Content:** `contents.cover_media_id` links the primary cover image; `contents.body` references inline media by `media_id` (UUID), mirrored into `content_media` on save for usage checks (`ON DELETE RESTRICT`) and single-query SSR preloading.
+- **Media ↔ Term:** `terms.cover_media_id` links a term's own banner/icon; `media_terms` organizes media into nested folders (`taxonomy = 'media_folder'`) or tags (`taxonomy = 'media_tag'`).
+- **Metadata & Settings isolation:** Each namespace (`'core'` or `pluginId`) owns at most one row per entity in `content_metadata` / `term_metadata` and one row in `settings`. Uninstalling a plugin cleanly removes its rows via `WHERE namespace = $1` and `WHERE plugin_id = $1`.

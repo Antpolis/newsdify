@@ -1,0 +1,21 @@
+{
+  "name": "@newsdify/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "newsdify": "./dist/bin.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@newsdify/core": "workspace:*",
+    "@newsdify/sdk": "workspace:*",
+    "esbuild": "^0.25.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2"
+  }
+}

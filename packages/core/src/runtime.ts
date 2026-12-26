@@ -1,0 +1,257 @@
+import "reflect-metadata";
+import { readFile } from "node:fs/promises";
+import { createServer, type Server } from "node:http";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+import express, { type Express } from "express";
+import { PlatformExpress } from "@tsed/platform-express";
+import { PlatformBuilder } from "@tsed/platform-http";
+import type {
+  EventCallback,
+  FilterCallback,
+  PluginContext,
+  PluginDefinition,
+  PluginManifest,
+  RouteHandler
+} from "@newsdify/sdk";
+import { CoreDataStore, PermissionError } from "./data.js";
+import { TsedServer } from "./TsedServer.js";
+import { HealthController } from "./controllers/HealthController.js";
+
+export interface PluginErrorRecord {
+  pluginId: string;
+  phase: "event" | "filter" | "route";
+  target: string;
+  error: Error;
+}
+
+export interface WebsiteRuntime {
+  app: Express;
+  data: CoreDataStore;
+  loadedPlugins: Map<string, PluginManifest>;
+  pluginErrors: PluginErrorRecord[];
+  loadPluginFromDir(pluginDir: string): Promise<PluginManifest>;
+  markReady(): void;
+  emitEvent<T = unknown>(event: string, payload: T): Promise<void>;
+  applyFilters<T = unknown>(hook: string, initialValue: T): Promise<T>;
+  getService<T = unknown>(name: string): T | undefined;
+  listen(port: number, host?: string): Promise<Server>;
+  close(): Promise<void>;
+}
+
+export function createWebsiteRuntime(options?: { logger?: boolean }): WebsiteRuntime {
+  const app = express();
+  app.use(express.json());
+  const pluginRouter = express.Router();
+
+  const enableLog = options?.logger ?? false;
+  const log = (level: "info" | "warn" | "error", msg: string, meta?: Record<string, unknown>) => {
+    if (!enableLog) return;
+    const entry = JSON.stringify({ level, msg, ...meta });
+    console[level](entry);
+  };
+
+  const data = new CoreDataStore();
+  const loadedPlugins = new Map<string, PluginManifest>();
+  const pluginErrors: PluginErrorRecord[] = [];
+
+  const eventListeners = new Map<string, Array<{ pluginId: string; handler: EventCallback }>>();
+  const filterHandlers = new Map<string, Array<{ pluginId: string; handler: FilterCallback }>>();
+  const services = new Map<string, unknown>();
+
+  let isReady = false;
+  let server: Server | undefined;
+  let platform: PlatformBuilder | undefined;
+
+  async function emitEvent<T = unknown>(event: string, payload: T): Promise<void> {
+    const listeners = eventListeners.get(event) ?? [];
+    for (const { pluginId, handler } of listeners) {
+      try {
+        await handler(payload);
+      } catch (err) {
+        pluginErrors.push({
+          pluginId,
+          phase: "event",
+          target: event,
+          error: err instanceof Error ? err : new Error(String(err))
+        });
+      }
+    }
+  }
+
+  async function applyFilters<T = unknown>(hook: string, initialValue: T): Promise<T> {
+    const handlers = filterHandlers.get(hook) ?? [];
+    let current = initialValue;
+    for (const { pluginId, handler } of handlers) {
+      try {
+        current = (await handler(current)) as T;
+      } catch (err) {
+        pluginErrors.push({
+          pluginId,
+          phase: "filter",
+          target: hook,
+          error: err instanceof Error ? err : new Error(String(err))
+        });
+      }
+    }
+    return current;
+  }
+
+  function registerPluginRoute(
+    pluginId: string,
+    prefix: string | undefined,
+    method: "get" | "post",
+    routePath: string,
+    handler: RouteHandler
+  ) {
+    if (!prefix) {
+      throw new PermissionError(pluginId, "routesPrefix is not declared in plugin.json");
+    }
+    const normalizedPrefix = prefix.startsWith("/") ? prefix : `/${prefix}`;
+    const normalizedPath = routePath.startsWith("/") ? routePath : `/${routePath}`;
+    const fullPath = `${normalizedPrefix.replace(/\/$/, "")}${normalizedPath}`;
+
+    pluginRouter[method](fullPath, async (req, res) => {
+      try {
+        const result = await handler({
+          params: (req.params as Record<string, string>) ?? {},
+          query: (req.query as Record<string, unknown>) ?? {},
+          body: req.body
+        });
+        res.json(result);
+      } catch (err) {
+        const error = err instanceof Error ? err : new Error(String(err));
+        pluginErrors.push({ pluginId, phase: "route", target: fullPath, error });
+        if (error instanceof PermissionError) {
+          res.status(403).json({ error: error.message, pluginId });
+          return;
+        }
+        res.status(500).json({ error: "Plugin route error", pluginId });
+      }
+    });
+  }
+
+  async function loadPluginFromDir(pluginDir: string): Promise<PluginManifest> {
+    const manifestPath = path.join(pluginDir, "plugin.json");
+    const rawManifest = await readFile(manifestPath, "utf-8");
+    const manifest = JSON.parse(rawManifest) as PluginManifest;
+
+    if (!manifest.id || !manifest.entry) {
+      throw new Error(`Invalid plugin.json at ${manifestPath}: missing id or entry`);
+    }
+
+    const entryPath = path.resolve(pluginDir, manifest.entry);
+    const mod = (await import(pathToFileURL(entryPath).href)) as {
+      default?: PluginDefinition;
+    };
+
+    const plugin = mod.default;
+    if (!plugin || typeof plugin.setup !== "function") {
+      throw new Error(`Plugin "${manifest.id}" must default-export definePlugin(...)`);
+    }
+
+    const ctx: PluginContext = {
+      pluginId: manifest.id,
+      events: {
+        on: (event, handler) => {
+          const list = eventListeners.get(event) ?? [];
+          list.push({ pluginId: manifest.id, handler: handler as EventCallback });
+          eventListeners.set(event, list);
+        },
+        emit: emitEvent
+      },
+      filters: {
+        register: (hook, handler) => {
+          const list = filterHandlers.get(hook) ?? [];
+          list.push({ pluginId: manifest.id, handler: handler as FilterCallback });
+          filterHandlers.set(hook, list);
+        },
+        apply: applyFilters
+      },
+      routes: {
+        get: (routePath, handler) =>
+          registerPluginRoute(manifest.id, manifest.permissions?.routesPrefix, "get", routePath, handler),
+        post: (routePath, handler) =>
+          registerPluginRoute(manifest.id, manifest.permissions?.routesPrefix, "post", routePath, handler)
+      },
+      services: {
+        register: (name, service) => {
+          services.set(name, service);
+        },
+        get: <T = unknown>(name: string) => services.get(name) as T | undefined
+      },
+      data: data.createScoped(manifest.id, manifest.permissions?.collections ?? []),
+      logger: {
+        info: (msg, meta) => log("info", msg, { pluginId: manifest.id, ...meta }),
+        warn: (msg, meta) => log("warn", msg, { pluginId: manifest.id, ...meta }),
+        error: (msg, meta) => log("error", msg, { pluginId: manifest.id, ...meta })
+      }
+    };
+
+    await plugin.setup(ctx);
+    loadedPlugins.set(manifest.id, manifest);
+    return manifest;
+  }
+
+  async function listen(port: number, host = "0.0.0.0"): Promise<Server> {
+    const p = await PlatformExpress.bootstrap(TsedServer, {
+      httpPort: false,
+      httpsPort: false,
+      logger: {
+        level: enableLog ? "info" : "off"
+      }
+    });
+
+    const healthController = p.injector.get<HealthController>(HealthController);
+    healthController?.setStatusProvider({
+      isReady: () => isReady,
+      getLoadedPluginIds: () => Array.from(loadedPlugins.keys())
+    });
+
+    const rawApp = p.app.rawApp as Express;
+    app.use(pluginRouter);
+    app.use(rawApp);
+
+    platform = p;
+    const httpServer = createServer(app);
+    return new Promise((resolve, reject) => {
+      httpServer.listen(port, host, () => {
+        server = httpServer;
+        resolve(httpServer);
+      });
+      httpServer.on("error", reject);
+    });
+  }
+
+  async function close(): Promise<void> {
+    const s = server;
+    const p = platform;
+    server = undefined;
+    platform = undefined;
+
+    if (s) {
+      await new Promise<void>((resolve, reject) => {
+        s.close((err) => (err ? reject(err) : resolve()));
+      });
+    }
+    if (p) {
+      await p.stop();
+    }
+  }
+
+  return {
+    app,
+    data,
+    loadedPlugins,
+    pluginErrors,
+    loadPluginFromDir,
+    markReady: () => {
+      isReady = true;
+    },
+    emitEvent,
+    applyFilters,
+    getService: <T = unknown>(name: string) => services.get(name) as T | undefined,
+    listen,
+    close
+  };
+}

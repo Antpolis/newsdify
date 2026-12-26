@@ -1,0 +1,10 @@
+{
+  "id": "commerce",
+  "name": "Newsdify Commerce",
+  "version": "0.1.0",
+  "entry": "./dist/index.mjs",
+  "permissions": {
+    "collections": ["products", "orders"],
+    "routesPrefix": "/plugins/commerce"
+  }
+}
