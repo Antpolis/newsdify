@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { NewsdifyDatabase } from "../db/client.js";
 import { content_media, content_terms, contents, media, terms } from "../db/schema.js";
-import { renderContentBody, sanitizeHtml, slugify } from "./content-format.js";
+import { renderContentBody, sanitizeHtml, slugify, stripHtmlToText } from "./content-format.js";
 import {
   ADMIN_HOOKS,
   type ContentBodyHtmlPayload,
@@ -86,7 +86,7 @@ export interface CreateContentInput {
   slug?: string;
   excerpt?: string | null;
   bodyText?: string;
-  bodyFormat?: "markdown" | "text";
+  bodyFormat?: "markdown" | "text" | "html";
   status?: string;
   coverMediaId?: string | null;
   terms?: ContentTermInput[];
@@ -99,7 +99,7 @@ export interface UpdateContentInput {
   slug?: string;
   excerpt?: string | null;
   bodyText?: string;
-  bodyFormat?: "markdown" | "text";
+  bodyFormat?: "markdown" | "text" | "html";
   status?: string;
   coverMediaId?: string | null;
   terms?: ContentTermInput[];
@@ -123,8 +123,14 @@ function isPgUniqueViolation(error: unknown): boolean {
   return err.code === "23505" || err.cause?.code === "23505";
 }
 
-function normalizeBodyFormat(format: unknown): "markdown" | "text" {
-  return format === "text" ? "text" : "markdown";
+function normalizeBodyFormat(format: unknown): "markdown" | "text" | "html" {
+  if (format === "text") {
+    return "text";
+  }
+  if (format === "html") {
+    return "html";
+  }
+  return "markdown";
 }
 
 function serializeContent(
@@ -164,7 +170,7 @@ export class ContentService {
 
   private async renderAndSanitizeBody(
     bodyText: string,
-    format: "markdown" | "text",
+    format: "markdown" | "text" | "html",
     type: string
   ): Promise<string> {
     const initialHtml = renderContentBody(bodyText, format);
@@ -438,9 +444,10 @@ export class ContentService {
     }
 
     const excerpt = typeof input.excerpt === "string" ? input.excerpt : "";
-    const bodyText = typeof input.bodyText === "string" ? input.bodyText : "";
+    const rawBodyInput = typeof input.bodyText === "string" ? input.bodyText : "";
     const bodyFormat = normalizeBodyFormat(input.bodyFormat);
-    const body = await this.renderAndSanitizeBody(bodyText, bodyFormat, type);
+    const body = await this.renderAndSanitizeBody(rawBodyInput, bodyFormat, type);
+    const bodyText = bodyFormat === "html" ? stripHtmlToText(body) : rawBodyInput;
     const coverMediaId =
       input.coverMediaId === undefined || input.coverMediaId === null || input.coverMediaId === ""
         ? null
@@ -565,15 +572,14 @@ export class ContentService {
 
     const nextExcerpt =
       input.excerpt !== undefined ? (input.excerpt ?? "") : existing.excerpt;
-    const nextBodyText = input.bodyText !== undefined ? input.bodyText : existing.bodyText;
+    const bodyFormat = normalizeBodyFormat(input.bodyFormat);
+    const rawBodyInput = input.bodyText !== undefined ? input.bodyText : existing.bodyText;
     const bodyChanged = input.bodyText !== undefined || input.bodyFormat !== undefined;
     const nextBody = bodyChanged
-      ? await this.renderAndSanitizeBody(
-          nextBodyText,
-          normalizeBodyFormat(input.bodyFormat),
-          nextType
-        )
+      ? await this.renderAndSanitizeBody(rawBodyInput, bodyFormat, nextType)
       : existing.body;
+    const nextBodyText =
+      bodyChanged && bodyFormat === "html" ? stripHtmlToText(nextBody) : rawBodyInput;
 
     const nextCoverMediaId =
       input.coverMediaId !== undefined

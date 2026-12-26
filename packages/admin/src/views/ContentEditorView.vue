@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { canEditContent } from "../auth";
+import RichTextEditor from "../components/RichTextEditor.vue";
 
 interface TermItem {
   id: string;
@@ -36,6 +37,7 @@ interface ContentRecord {
   title: string;
   slug: string;
   excerpt: string | null;
+  body: string;
   bodyText: string;
   status: string;
   authorId: string | null;
@@ -54,8 +56,7 @@ const type = ref("article");
 const title = ref("");
 const slug = ref("");
 const excerpt = ref("");
-const bodyText = ref("");
-const bodyFormat = ref<"markdown" | "text">("markdown");
+const bodyHtml = ref("");
 const status = ref("draft");
 const coverMediaId = ref("");
 const authorId = ref<string | null>(null);
@@ -137,7 +138,7 @@ async function loadContent() {
   title.value = record.title;
   slug.value = record.slug;
   excerpt.value = record.excerpt ?? "";
-  bodyText.value = record.bodyText ?? "";
+  bodyHtml.value = record.body || record.bodyText || "";
   status.value = record.status;
   authorId.value = record.authorId;
   coverMediaId.value = record.coverMediaId ?? "";
@@ -163,8 +164,8 @@ async function save() {
     title: title.value.trim(),
     slug: slug.value.trim() || undefined,
     excerpt: excerpt.value.trim() || null,
-    bodyText: bodyText.value,
-    bodyFormat: bodyFormat.value,
+    bodyText: bodyHtml.value,
+    bodyFormat: "html" as const,
     status: status.value,
     coverMediaId: coverMediaId.value || null,
     terms: linkedTerms.value,
@@ -247,13 +248,6 @@ onMounted(async () => {
             <option value="published">Published</option>
           </select>
         </div>
-        <div class="form-group">
-          <label for="c-format">Body Format</label>
-          <select id="c-format" v-model="bodyFormat" :disabled="readOnly">
-            <option value="markdown">Markdown</option>
-            <option value="text">Plain Text</option>
-          </select>
-        </div>
       </div>
 
       <div class="form-group">
@@ -262,8 +256,13 @@ onMounted(async () => {
       </div>
 
       <div class="form-group">
-        <label for="c-body">Body (plain text / Markdown)</label>
-        <textarea id="c-body" v-model="bodyText" required :disabled="readOnly" />
+        <label>Body</label>
+        <RichTextEditor
+          v-model="bodyHtml"
+          mode="full"
+          :disabled="readOnly"
+          :media-items="allMedia"
+        />
       </div>
 
       <div class="form-group">

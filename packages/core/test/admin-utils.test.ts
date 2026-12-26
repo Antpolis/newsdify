@@ -9,6 +9,7 @@ import {
   slugify,
   renderMarkdownToHtml,
   sanitizeHtml,
+  stripHtmlToText,
   renderContentBody,
   validateMediaFile,
   parseImageDimensions
@@ -103,6 +104,22 @@ describe("content format, slugify, and HTML sanitizer", () => {
   it("renders plain text safely by escaping HTML and wrapping paragraphs", () => {
     const html = renderContentBody("Hello <b>world</b>\n\nSecond line", "text");
     assert.equal(html, "<p>Hello &lt;b&gt;world&lt;/b&gt;</p>\n<p>Second line</p>");
+  });
+
+  it("sanitizes raw HTML format while preserving rich formatting and extracting plain text", () => {
+    const raw =
+      '<h2>Heading</h2><p>Hello <strong>world</strong> <a href="https://example.com" onclick="evil()">link</a></p><script>alert(1)</script><img src="/uploads/a.png" onerror="x()" alt="Pic">';
+    const clean = renderContentBody(raw, "html");
+    assert.match(clean, /<h2>Heading<\/h2>/);
+    assert.match(clean, /<strong>world<\/strong>/);
+    assert.match(clean, /<a href="https:\/\/example\.com">link<\/a>/);
+    assert.match(clean, /<img src="\/uploads\/a\.png" alt="Pic">/);
+    assert.doesNotMatch(clean, /<script/i);
+    assert.doesNotMatch(clean, /onclick/i);
+    assert.doesNotMatch(clean, /onerror/i);
+
+    const plain = stripHtmlToText(clean);
+    assert.equal(plain, "Heading\nHello world link");
   });
 });
 

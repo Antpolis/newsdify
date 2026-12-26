@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref } from "vue";
 import { apiFetch, ApiError } from "../api";
+import RichTextEditor from "../components/RichTextEditor.vue";
 
 const title = ref("");
 const excerpt = ref("");
-const bodyText = ref("");
+const bodyHtml = ref("");
 const status = ref<"draft" | "published">("draft");
 const submitting = ref(false);
 const error = ref("");
@@ -23,8 +24,8 @@ async function submitQuickArticle() {
           type: "article",
           title: title.value.trim(),
           excerpt: excerpt.value.trim() || undefined,
-          bodyText: bodyText.value,
-          bodyFormat: "markdown",
+          bodyText: bodyHtml.value,
+          bodyFormat: "html",
           status: status.value
         })
       }
@@ -32,7 +33,7 @@ async function submitQuickArticle() {
     created.value = result;
     title.value = "";
     excerpt.value = "";
-    bodyText.value = "";
+    bodyHtml.value = "";
     status.value = "draft";
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to create article";
@@ -84,12 +85,11 @@ async function submitQuickArticle() {
         </div>
 
         <div class="form-group">
-          <label for="quick-body">Body (plain text / Markdown)</label>
-          <textarea
-            id="quick-body"
-            v-model="bodyText"
-            required
-            placeholder="Write your article in plain text or Markdown..."
+          <label>Body</label>
+          <RichTextEditor
+            v-model="bodyHtml"
+            mode="compact"
+            placeholder="<p>Write your article...</p>"
           />
         </div>
 

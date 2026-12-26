@@ -43,6 +43,7 @@ export {
 export {
   slugify,
   sanitizeHtml,
+  stripHtmlToText,
   renderMarkdownToHtml,
   renderContentBody
 } from "./content-format.js";

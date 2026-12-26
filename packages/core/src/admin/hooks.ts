@@ -53,7 +53,7 @@ export interface MediaDeletedEventPayload {
 export interface ContentBodyHtmlPayload {
   html: string;
   bodyText: string;
-  format: "markdown" | "text";
+  format: "markdown" | "text" | "html";
   type: string;
 }
 
