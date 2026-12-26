@@ -1,6 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { captureAndStripSecrets } from "../src/secrets.js";
 import { createWebsiteRuntime } from "../src/runtime.js";
@@ -71,4 +73,48 @@ test("loads bundled commerce plugin, enforces permissions, and isolates errors",
   assert.equal(svc?.calculatePrice(100), 110);
 
   await runtime.close();
+});
+
+test("publicDir serves root static files without shadowing core routes, dotfiles, or /", async () => {
+  const publicDir = await mkdtemp(path.join(os.tmpdir(), "newsdify-public-"));
+  try {
+    await writeFile(path.join(publicDir, "robots.txt"), "User-agent: *\nAllow: /\n", "utf-8");
+    await writeFile(path.join(publicDir, ".gitkeep"), "", "utf-8");
+    await writeFile(path.join(publicDir, "index.html"), "<html>shadow</html>", "utf-8");
+    await writeFile(path.join(publicDir, "health"), "shadow-health", "utf-8");
+    await mkdir(path.join(publicDir, "assets"), { recursive: true });
+    await writeFile(path.join(publicDir, "assets", "verify.txt"), "ok", "utf-8");
+
+    const runtime = createWebsiteRuntime({ publicDir });
+    runtime.markReady();
+    const server = await runtime.listen(0, "127.0.0.1");
+    const { port } = server.address() as AddressInfo;
+    const baseUrl = `http://127.0.0.1:${port}`;
+
+    try {
+      const robots = await fetch(`${baseUrl}/robots.txt`);
+      assert.equal(robots.status, 200);
+      assert.equal(robots.headers.get("x-content-type-options"), "nosniff");
+      assert.match(await robots.text(), /User-agent: \*/);
+
+      const nested = await fetch(`${baseUrl}/assets/verify.txt`);
+      assert.equal(nested.status, 200);
+      assert.equal(await nested.text(), "ok");
+
+      const dotfile = await fetch(`${baseUrl}/.gitkeep`);
+      assert.equal(dotfile.status, 404);
+
+      const root = await fetch(`${baseUrl}/`);
+      assert.equal(root.status, 404);
+
+      const health = await fetch(`${baseUrl}/health`);
+      assert.equal(health.status, 200);
+      const healthBody = (await health.json()) as { status: string };
+      assert.equal(healthBody.status, "ok");
+    } finally {
+      await runtime.close();
+    }
+  } finally {
+    await rm(publicDir, { recursive: true, force: true });
+  }
 });

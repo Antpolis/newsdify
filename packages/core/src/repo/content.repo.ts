@@ -20,7 +20,10 @@ import {
   type ContentSavePayload
 } from "../hooks/index.js";
 import { validate as isUuid } from "uuid";
-import { contentStatusRegistry, contentTypeRegistry } from "../admin/registries.js";
+import {
+  DEFAULT_CONTENT_STATUSES,
+  DEFAULT_CONTENT_TYPES
+} from "../hooks/filter/content-filter.hook.ts";
 
 export class ContentServiceError extends Error {
   readonly status: number;
@@ -414,12 +417,18 @@ export class ContentService extends BaseRepository<ContentDto> {
 
   async createContent(input: CreateContentInput, actorId: string): Promise<ContentDto> {
     const type = typeof input.type === "string" ? input.type.trim() : "";
-    if (!type || !contentTypeRegistry.has(type)) {
+    const validTypes = this.contentFilterHook
+      ? await this.contentFilterHook.getTypes()
+      : [...DEFAULT_CONTENT_TYPES];
+    const validStatuses = this.contentFilterHook
+      ? await this.contentFilterHook.getStatuses()
+      : [...DEFAULT_CONTENT_STATUSES];
+    if (!type || !validTypes.some((t) => t.name === type)) {
       throw new ContentServiceError(400, "INVALID_CONTENT_TYPE", `Unsupported content type: ${type || "(empty)"}`);
     }
 
     const status = typeof input.status === "string" && input.status.trim() ? input.status.trim() : "draft";
-    if (!contentStatusRegistry.has(status)) {
+    if (!validStatuses.some((s) => s.name === status)) {
       throw new ContentServiceError(400, "INVALID_CONTENT_STATUS", `Unsupported content status: ${status}`);
     }
 
@@ -542,12 +551,18 @@ export class ContentService extends BaseRepository<ContentDto> {
     const existing = await this.getContentRowById(id);
 
     const nextType = input.type !== undefined ? input.type.trim() : existing.type;
-    if (!nextType || !contentTypeRegistry.has(nextType)) {
+    const validTypes = this.contentFilterHook
+      ? await this.contentFilterHook.getTypes()
+      : [...DEFAULT_CONTENT_TYPES];
+    const validStatuses = this.contentFilterHook
+      ? await this.contentFilterHook.getStatuses()
+      : [...DEFAULT_CONTENT_STATUSES];
+    if (!nextType || !validTypes.some((t) => t.name === nextType)) {
       throw new ContentServiceError(400, "INVALID_CONTENT_TYPE", `Unsupported content type: ${nextType}`);
     }
 
     const nextStatus = input.status !== undefined ? input.status.trim() : existing.status;
-    if (!nextStatus || !contentStatusRegistry.has(nextStatus)) {
+    if (!nextStatus || !validStatuses.some((s) => s.name === nextStatus)) {
       throw new ContentServiceError(400, "INVALID_CONTENT_STATUS", `Unsupported content status: ${nextStatus}`);
     }
 

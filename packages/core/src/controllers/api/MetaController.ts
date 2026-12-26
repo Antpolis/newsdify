@@ -4,12 +4,14 @@ import { Get } from "@tsed/schema";
 import type { Request, Response } from "express";
 import type { NewsdifyDatabase } from "../../db/client.js";
 import {
-  contentStatusRegistry,
-  contentTypeRegistry,
+  DEFAULT_CONTENT_STATUSES,
+  DEFAULT_CONTENT_TYPES,
+  DEFAULT_TERM_TAXONOMIES,
+  DEFAULT_USER_ROLES
+} from "../../hooks/filter/index.ts";
+import {
   getRolePermissions,
-  requireAdminAuth,
-  termTaxonomyRegistry,
-  userRoleRegistry
+  requireAdminAuth
 } from "../../admin/index.js";
 
 export interface MetaControllerDeps {
@@ -32,10 +34,10 @@ export class MetaController {
     }
 
     res.status(200).json({
-      contentTypes: contentTypeRegistry.list(),
-      contentStatuses: contentStatusRegistry.list(),
-      taxonomies: termTaxonomyRegistry.list(),
-      roles: userRoleRegistry.list(),
+      contentTypes: [...DEFAULT_CONTENT_TYPES],
+      contentStatuses: [...DEFAULT_CONTENT_STATUSES],
+      taxonomies: [...DEFAULT_TERM_TAXONOMIES],
+      roles: [...DEFAULT_USER_ROLES],
       currentUserPermissions: getRolePermissions(session.user.role)
     });
   }

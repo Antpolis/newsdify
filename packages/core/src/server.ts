@@ -12,7 +12,13 @@ export async function startWebsiteServer(
 ): Promise<{
   runtime: WebsiteRuntime;
   config: SiteConfig;
-  paths: { siteDir: string; pluginsDir: string; uploadsDir: string; themesDir: string };
+  paths: {
+    siteDir: string;
+    pluginsDir: string;
+    uploadsDir: string;
+    themesDir: string;
+    publicDir: string;
+  };
 }> {
   // Strip secrets from process.env before importing any plugin code
   const secrets = captureAndStripSecrets();
@@ -26,6 +32,9 @@ export async function startWebsiteServer(
   );
   const resolvedThemesDir = path.resolve(
     options.themesDir ?? path.join(resolvedSiteDir, "themes")
+  );
+  const resolvedPublicDir = path.resolve(
+    options.publicDir ?? path.join(resolvedSiteDir, "public")
   );
 
   const hasDbConfig =
@@ -74,6 +83,7 @@ export async function startWebsiteServer(
     dataStore: dbConnection ? new PostgresDataStore(dbConnection.db) : undefined,
     uploadsDir: resolvedUploadsDir,
     themesDir: resolvedThemesDir,
+    publicDir: resolvedPublicDir,
     siteConfig: config,
     adminDistDir: options.adminDistDir
   });
@@ -128,6 +138,7 @@ export async function startWebsiteServer(
         pluginsDir: resolvedPluginsDir,
         uploadsDir: resolvedUploadsDir,
         themesDir: resolvedThemesDir,
+        publicDir: resolvedPublicDir,
         theme: runtime.loadedTheme?.id ?? null,
         database: database
           ? { host: database.host, port: database.port, database: database.database }
@@ -156,7 +167,8 @@ export async function startWebsiteServer(
       siteDir: resolvedSiteDir,
       pluginsDir: resolvedPluginsDir,
       uploadsDir: resolvedUploadsDir,
-      themesDir: resolvedThemesDir
+      themesDir: resolvedThemesDir,
+      publicDir: resolvedPublicDir
     }
   };
 }

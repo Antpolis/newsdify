@@ -1,35 +1,26 @@
 import { Service } from "@tsed/di";
+import {
+  BaseHook,
+  type BaseHookCallback,
+  type HookErrorHandler,
+  type RegisteredHookHandler
+} from "./base.hook.ts";
 
-export type EventCallback<T = unknown> = (payload: T) => void | Promise<void>;
+export type { HookErrorHandler };
 
-export interface RegisteredEventHandler {
-  sourceId: string;
-  order: number;
-  handler: EventCallback<unknown>;
-}
-
-export type HookErrorHandler = (error: Error, sourceId: string, namespace: string) => void;
+export type EventCallback<T = unknown> = BaseHookCallback<T, void | null | undefined>;
 
 @Service()
-export class EventHook {
-  private readonly handlers = new Map<string, RegisteredEventHandler[]>();
-  private errorHandler?: HookErrorHandler;
-
-  onError(handler: HookErrorHandler): this {
-    this.errorHandler = handler;
-    return this;
-  }
-
+export class EventHook extends BaseHook {
+  private static readonly eventHandlers = new Map<string, RegisteredHookHandler[]>();
+  protected override readonly handlers = EventHook.eventHandlers;
   register<T = unknown>(
     namespace: string,
     handler: EventCallback<T>,
     sourceId = "core",
     order = 10
   ): void {
-    const list = this.handlers.get(namespace) ?? [];
-    list.push({ sourceId, order, handler: handler as EventCallback<unknown> });
-    list.sort((a, b) => a.order - b.order);
-    this.handlers.set(namespace, list);
+    this.addHandler(namespace, handler as BaseHookCallback<unknown, unknown>, sourceId, order);
   }
 
   async emit<T = unknown>(namespace: string, payload: T): Promise<void> {
@@ -39,21 +30,6 @@ export class EventHook {
         await handler(payload);
       } catch (err) {
         this.errorHandler?.(err instanceof Error ? err : new Error(String(err)), sourceId, namespace);
-      }
-    }
-  }
-
-  clear(sourceId?: string): void {
-    if (!sourceId) {
-      this.handlers.clear();
-      return;
-    }
-    for (const [namespace, list] of this.handlers.entries()) {
-      const remaining = list.filter((entry) => entry.sourceId !== sourceId);
-      if (remaining.length === 0) {
-        this.handlers.delete(namespace);
-      } else {
-        this.handlers.set(namespace, remaining);
       }
     }
   }

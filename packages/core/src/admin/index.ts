@@ -14,16 +14,6 @@ export {
 } from "../hooks/index.js";
 
 export {
-  createRegistry,
-  contentTypeRegistry,
-  contentStatusRegistry,
-  termTaxonomyRegistry,
-  userRoleRegistry,
-  type RegistryEntry,
-  type ExtensibleRegistry
-} from "./registries.js";
-
-export {
   getRolePermissions,
   canPerform,
   type AdminPermission,

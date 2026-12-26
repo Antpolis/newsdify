@@ -1,13 +1,17 @@
 import { createSSRApp, h, type Component } from "vue";
 import { renderToString } from "vue/server-renderer";
 import {
+  NEWSDIFY_HEAD_COLLECTOR,
   NEWSDIFY_PAGE_CONTEXT,
   NEWSDIFY_UI_COMPONENTS,
+  type HeadCollector,
+  type HeadTagPosition,
   type PublicPageContext
 } from "@newsdify/sdk/ui";
 
 export interface CompiledThemeModule {
   layout?: Component;
+  setup?: (ctx: unknown) => void | Promise<void>;
   templates: Record<string, Component>;
 }
 
@@ -66,6 +70,10 @@ function defaultSeoTitle(ctx: PublicPageContext): string {
   return ctx.site.name;
 }
 
+function renderSlotTags(entries: string[]): string {
+  return entries.map((html) => `  ${html}`).join("\n");
+}
+
 function buildHtmlShell(options: {
   bodyHtml: string;
   title: string;
@@ -76,6 +84,7 @@ function buildHtmlShell(options: {
   ogUrl?: string;
   ogType?: string;
   cssHref: string;
+  headCollector?: HeadCollector;
 }): string {
   const metaTags: string[] = [];
 
@@ -111,17 +120,26 @@ function buildHtmlShell(options: {
   }
 
   const metaBlock = metaTags.length > 0 ? `\n${metaTags.join("\n")}` : "";
+  const beforeHeadRaw = options.headCollector ? renderSlotTags(options.headCollector.get("beforeHead")) : "";
+  const afterHeadRaw = options.headCollector ? renderSlotTags(options.headCollector.get("afterHead")) : "";
+  const beforeBodyRaw = options.headCollector ? renderSlotTags(options.headCollector.get("beforeBody")) : "";
+  const afterBodyRaw = options.headCollector ? renderSlotTags(options.headCollector.get("afterBody")) : "";
+
+  const beforeHead = beforeHeadRaw ? `${beforeHeadRaw}\n` : "";
+  const afterHead = afterHeadRaw ? `\n${afterHeadRaw}` : "";
+  const beforeBody = beforeBodyRaw ? `${beforeBodyRaw}\n` : "";
+  const afterBody = afterBodyRaw ? `\n${afterBodyRaw}` : "";
 
   return `<!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
+${beforeHead}  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>${escapeHtml(options.title)}</title>${metaBlock}
-  <link rel="stylesheet" href="${escapeHtml(options.cssHref)}">
+  <link rel="stylesheet" href="${escapeHtml(options.cssHref)}">${afterHead}
 </head>
 <body>
-${options.bodyHtml}
+${beforeBody}${options.bodyHtml}${afterBody}
 </body>
 </html>`;
 }
@@ -214,7 +232,24 @@ export async function renderThemePage(
       app.component(name, component);
     }
 
+    // Fresh per-request collector for useBeforeHead / useAfterHead / useBeforeBody / useAfterBody
+    const buckets: Record<HeadTagPosition, string[]> = {
+      beforeHead: [],
+      afterHead: [],
+      beforeBody: [],
+      afterBody: []
+    };
+    const headCollector: HeadCollector = {
+      push(position, html) {
+        buckets[position].push(...html);
+      },
+      get(position) {
+        return buckets[position];
+      }
+    };
+
     app.provide(NEWSDIFY_PAGE_CONTEXT, pageContext);
+    app.provide(NEWSDIFY_HEAD_COLLECTOR, headCollector);
 
     Object.assign(app.config.globalProperties, {
       site: pageContext.site,
@@ -245,7 +280,8 @@ export async function renderThemePage(
       ogImage: seo?.ogImage,
       ogUrl: seo?.ogUrl,
       ogType: seo?.ogType,
-      cssHref
+      cssHref,
+      headCollector
     });
 
     const statusCode =

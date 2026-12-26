@@ -1,0 +1,13 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "noEmit": true,
+    "paths": {
+      "@newsdify/sdk": ["../packages/sdk/src/index.ts"],
+      "@newsdify/sdk/ui": ["../packages/sdk/src/ui/index.ts"]
+    }
+  },
+  "include": ["themes", "plugins"]
+}

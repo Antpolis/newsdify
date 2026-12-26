@@ -21,6 +21,24 @@ export interface ContentSavePayload {
   media?: Array<{ mediaId: string; role: string; position: number }>;
 }
 
+export interface MetadataOption {
+  readonly name: string;
+  readonly label: string;
+  readonly description?: string;
+}
+
+export const DEFAULT_CONTENT_TYPES: readonly MetadataOption[] = [
+  { name: "article", label: "Article" },
+  { name: "page", label: "Page" }
+];
+
+export const DEFAULT_CONTENT_STATUSES: readonly MetadataOption[] = [
+  { name: "draft", label: "Draft" },
+  { name: "published", label: "Published" }
+];
+
+export const CONTENT_TYPES_FILTER = "content.types" as const;
+export const CONTENT_STATUSES_FILTER = "content.statuses" as const;
 export const CONTENT_BODY_HTML_FILTER = "content.bodyHtml" as const;
 export const CONTENT_BEFORE_CREATE_FILTER = "content.beforeCreate" as const;
 export const CONTENT_BEFORE_UPDATE_FILTER = "content.beforeUpdate" as const;
@@ -28,6 +46,30 @@ export const CONTENT_BEFORE_UPDATE_FILTER = "content.beforeUpdate" as const;
 @Service()
 export class ContentFilterHook extends FilterHook {
   static readonly NAMESPACE = "content" as const;
+
+  registerTypes(
+    handler: FilterCallback<MetadataOption[]>,
+    sourceId = "core",
+    order = 10
+  ): void {
+    this.register(CONTENT_TYPES_FILTER, handler, sourceId, order);
+  }
+
+  getTypes(): Promise<MetadataOption[]> {
+    return this.apply(CONTENT_TYPES_FILTER, [...DEFAULT_CONTENT_TYPES]);
+  }
+
+  registerStatuses(
+    handler: FilterCallback<MetadataOption[]>,
+    sourceId = "core",
+    order = 10
+  ): void {
+    this.register(CONTENT_STATUSES_FILTER, handler, sourceId, order);
+  }
+
+  getStatuses(): Promise<MetadataOption[]> {
+    return this.apply(CONTENT_STATUSES_FILTER, [...DEFAULT_CONTENT_STATUSES]);
+  }
 
   registerBodyHtml(
     handler: FilterCallback<ContentBodyHtmlPayload>,

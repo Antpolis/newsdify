@@ -49,7 +49,7 @@ test(
     };
 
     const tempSiteDir = await mkdtemp(path.join(os.tmpdir(), "newsdify-e2e-site-"));
-    const themesDir = path.resolve(process.cwd(), "../../site/default/themes");
+    const themesDir = path.resolve(process.cwd(), "../../site/themes");
     await writeFile(
       path.join(tempSiteDir, "newsdify.config.json"),
       JSON.stringify({ name: "E2E Daily", domain: "https://e2e.example.com", theme: "default" }),

@@ -32,11 +32,11 @@ function printHelp() {
   console.log(`newsdify CLI
 
 Usage:
-  newsdify start [--site ./site/default] [--plugins-dir <dir>] [--uploads-dir <dir>] [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>] [--port 3000]
-  newsdify dev   [--site ./site/default] [--plugins-dir <dir>] [--uploads-dir <dir>] [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>] [--port 3000]
+  newsdify start [--site ./site] [--plugins-dir <dir>] [--uploads-dir <dir>] [--public-dir <dir>] [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>] [--port 3000]
+  newsdify dev   [--site ./site] [--plugins-dir <dir>] [--uploads-dir <dir>] [--public-dir <dir>] [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>] [--port 3000]
   newsdify db migrate [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>]
-  newsdify plugin build <plugin-dir> [--out <site/default/plugins/id>]
-  newsdify theme build <theme-dir> [--out <site/default/themes/id>]
+  newsdify plugin build <plugin-dir> [--out <site/plugins/id>]
+  newsdify theme build <theme-dir> [--out <site/themes/id>]
 `);
 }
 
@@ -46,9 +46,10 @@ if (!command || command === "--help" || command === "-h") {
 }
 
 if (command === "start" || command === "dev") {
-  const siteDir = getFlag("--site") ?? process.env.SITE_DIR ?? "./site/default";
+  const siteDir = getFlag("--site") ?? process.env.SITE_DIR ?? "./site";
   const pluginsDir = getFlag("--plugins-dir") ?? process.env.PLUGINS_DIR;
   const uploadsDir = getFlag("--uploads-dir") ?? process.env.UPLOADS_DIR;
+  const publicDir = getFlag("--public-dir") ?? process.env.PUBLIC_DIR;
   const dbHost = getFlag("--db-host");
   const dbPortFlag = getFlag("--db-port");
   const dbUser = getFlag("--db-user");
@@ -60,6 +61,7 @@ if (command === "start" || command === "dev") {
     siteDir,
     pluginsDir,
     uploadsDir,
+    publicDir,
     database: dbHost
       ? {
           host: dbHost,

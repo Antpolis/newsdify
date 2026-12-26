@@ -59,11 +59,15 @@ function toPosixPath(filePath: string): string {
 
 function createVirtualThemeEntryPlugin(
   layoutPath: string | null,
+  setupPath: string | null,
   templates: Array<{ name: string; filePath: string }>
 ): Plugin {
   const lines: string[] = [];
   if (layoutPath) {
     lines.push(`import Layout from ${JSON.stringify(toPosixPath(layoutPath))};`);
+  }
+  if (setupPath) {
+    lines.push(`import themeEntry from ${JSON.stringify(toPosixPath(setupPath))};`);
   }
   templates.forEach((tpl, i) => {
     lines.push(`import ${toSafeIdentifier(i)} from ${JSON.stringify(toPosixPath(tpl.filePath))};`);
@@ -72,6 +76,11 @@ function createVirtualThemeEntryPlugin(
   lines.push("export default {");
   if (layoutPath) {
     lines.push("  layout: Layout,");
+  }
+  if (setupPath) {
+    lines.push(
+      '  setup: typeof themeEntry === "function" ? themeEntry : themeEntry?.setup,'
+    );
   }
   lines.push("  templates: {");
   templates.forEach((tpl, i) => {
@@ -124,23 +133,30 @@ export async function buildAndScanTheme(
   }
   const manifest = validateManifest(parsedManifest, manifestPath);
 
-  const templatesDir = path.join(resolvedThemeDir, "templates");
-  const indexTemplatePath = path.join(templatesDir, "index.vue");
+  const indexTemplatePath = path.join(resolvedThemeDir, "index.vue");
   if (!(await fileExists(indexTemplatePath))) {
-    throw new Error(`Missing required templates/index.vue in ${resolvedThemeDir}`);
+    throw new Error(`Missing required index.vue in ${resolvedThemeDir}`);
   }
 
-  const templateEntries = await readdir(templatesDir, { withFileTypes: true });
-  const templates = templateEntries
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".vue"))
+  const themeEntries = await readdir(resolvedThemeDir, { withFileTypes: true });
+  const templates = themeEntries
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        entry.name.endsWith(".vue") &&
+        entry.name !== "Layout.vue"
+    )
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((entry) => ({
       name: entry.name.slice(0, -4),
-      filePath: path.join(templatesDir, entry.name)
+      filePath: path.join(resolvedThemeDir, entry.name)
     }));
 
   const layoutCandidate = path.join(resolvedThemeDir, "Layout.vue");
   const layoutPath = (await fileExists(layoutCandidate)) ? layoutCandidate : null;
+
+  const setupCandidate = path.join(resolvedThemeDir, "theme.ts");
+  const setupPath = (await fileExists(setupCandidate)) ? setupCandidate : null;
 
   const distDir = path.join(resolvedThemeDir, "dist");
 
@@ -148,7 +164,7 @@ export async function buildAndScanTheme(
     root: resolvedThemeDir,
     logLevel: "silent",
     plugins: [
-      createVirtualThemeEntryPlugin(layoutPath, templates),
+      createVirtualThemeEntryPlugin(layoutPath, setupPath, templates),
       vue()
     ],
     define: {

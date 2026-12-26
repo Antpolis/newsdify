@@ -23,11 +23,11 @@ pnpm install
 # 2. Build all packages (sdk, ui, core, cli, admin)
 pnpm build
 
-# 3. Bundle, security-scan, and install the sample plugin into site/default/plugins/
-pnpm newsdify plugin build plugins/commerce --out site/default/plugins/commerce
+# 3. Bundle, security-scan, and install the sample plugin into site/plugins/
+pnpm newsdify plugin build plugins/commerce --out site/plugins/commerce
 
-# 4. Bundle, security-scan, and install the default theme into site/default/themes/
-pnpm newsdify theme build themes/default --out site/default/themes/default
+# 4. Bundle, security-scan, and install the default theme into site/themes/
+pnpm newsdify theme build themes/default --out site/themes/default
 
 # 5. Start the local development server
 pnpm dev
@@ -104,7 +104,7 @@ packages/
   cli/      # @newsdify/cli  — unified `newsdify` CLI (start, dev, plugin build, theme build, lint)
 plugins/    # Plugin source workspaces (e.g. plugins/commerce)
 themes/     # Theme source workspaces (e.g. themes/default)
-site/       # Per-site owned content: site/<site-id>/ (e.g. site/default/{plugins,themes,uploads})
+site/       # Default site directory (any path via --site): {newsdify.config.json,plugins,themes,public,uploads}
 docs/       # Architecture docs and ADRs
 ```
 

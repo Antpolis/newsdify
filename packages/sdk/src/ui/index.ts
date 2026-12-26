@@ -7,6 +7,7 @@ import NCategoryList from "./components/NCategoryList.vue";
 import NPagination from "./components/NPagination.vue";
 import NDate from "./components/NDate.vue";
 import NBreadcrumb from "./components/NBreadcrumb.vue";
+import NFilter from "./components/NFilter.vue";
 
 export {
   NLink,
@@ -16,7 +17,8 @@ export {
   NCategoryList,
   NPagination,
   NDate,
-  NBreadcrumb
+  NBreadcrumb,
+  NFilter
 };
 
 export const NEWSDIFY_UI_COMPONENTS: Record<string, Component> = {
@@ -27,11 +29,20 @@ export const NEWSDIFY_UI_COMPONENTS: Record<string, Component> = {
   NCategoryList,
   NPagination,
   NDate,
-  NBreadcrumb
+  NBreadcrumb,
+  NFilter
 };
 
 export { NEWSDIFY_PAGE_CONTEXT } from "./types";
+export {
+  NEWSDIFY_HEAD_COLLECTOR,
+  useBeforeHead,
+  useAfterHead,
+  useBeforeBody,
+  useAfterBody
+} from "./head";
 export { sanitizeUrl } from "./utils";
+export type { HeadTagPosition, HeadCollector } from "./head";
 export type {
   PublicSite,
   PublicMedia,

@@ -8,7 +8,7 @@
     "test": "pnpm --filter @newsdify/sdk test && pnpm --filter @newsdify/core test && pnpm --filter @newsdify/cli test",
     "lint": "eslint .",
     "newsdify": "node packages/cli/dist/bin.js",
-    "dev": "node packages/cli/dist/bin.js dev --site ./site/default"
+    "dev": "node packages/cli/dist/bin.js dev --site ./site"
   },
   "devDependencies": {
     "@typescript-eslint/eslint-plugin": "^8.0.0",

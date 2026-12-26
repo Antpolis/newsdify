@@ -11,7 +11,7 @@ test("buildAndScanTheme emits dist/theme.mjs and dist/theme.css, externalizes vu
   const outDir = path.join(tempRoot, "installed");
 
   try {
-    await mkdir(path.join(themeDir, "templates"), { recursive: true });
+    await mkdir(themeDir, { recursive: true });
     await writeFile(
       path.join(themeDir, "theme.json"),
       JSON.stringify({
@@ -30,7 +30,7 @@ test("buildAndScanTheme emits dist/theme.mjs and dist/theme.css, externalizes vu
       "utf-8"
     );
     await writeFile(
-      path.join(themeDir, "templates", "index.vue"),
+      path.join(themeDir, "index.vue"),
       `<template><main class="home"><h1>{{ site.name }}</h1></main></template>
 <style scoped>.home { padding: 1rem; }</style>`,
       "utf-8"
@@ -76,14 +76,14 @@ test("buildAndScanTheme rejects theme importing child_process", async () => {
   const outDir = path.join(tempRoot, "installed");
 
   try {
-    await mkdir(path.join(themeDir, "templates"), { recursive: true });
+    await mkdir(themeDir, { recursive: true });
     await writeFile(
       path.join(themeDir, "theme.json"),
       JSON.stringify({ id: "evil-theme", name: "Evil", version: "1.0.0" }),
       "utf-8"
     );
     await writeFile(
-      path.join(themeDir, "templates", "index.vue"),
+      path.join(themeDir, "index.vue"),
       `<script setup>
 import { execSync } from "node:child_process";
 const out = execSync("echo hi").toString();
@@ -106,14 +106,14 @@ test("buildAndScanTheme rejects theme reading process.env", async () => {
   const themeDir = path.join(tempRoot, "env-theme");
 
   try {
-    await mkdir(path.join(themeDir, "templates"), { recursive: true });
+    await mkdir(themeDir, { recursive: true });
     await writeFile(
       path.join(themeDir, "theme.json"),
       JSON.stringify({ id: "env-theme", name: "Env", version: "1.0.0" }),
       "utf-8"
     );
     await writeFile(
-      path.join(themeDir, "templates", "index.vue"),
+      path.join(themeDir, "index.vue"),
       `<script setup>
 const secret = process.env.MY_SECRET;
 </script>

@@ -4,6 +4,13 @@ Newsdify is a project **rethinking the CMS** — built with **TypeScript** and *
 
 ---
 
+## Internal Terms
+
+- **User space:** Everything inside `site/` — the designer and developer code space (themes, plugins, and site configuration). User space is only exposed through `@newsdify/sdk` (including `@newsdify/sdk/ui`) and must never reference or import any code directly from `@newsdify/core`.
+- **Core / Platform space:** Everything inside `packages/` (`core`, `cli`, and `sdk`). All business logic lives in `core`; `sdk` and `cli` are thin wrappers exposing platform capabilities to user space and operators.
+
+---
+
 ## 1. Architecture Overview
 
 - **Unit of execution:** The **website** is the unit of execution, isolation, deployment, and scaling — not the plugin.
@@ -24,6 +31,15 @@ Website Runtime — Node.js / Express.js (1 process per site)
   v
 PostgreSQL + Site File Storage (site/uploads/)
 ```
+
+---
+
+## Architecture Documents
+
+- [application-architecture.md](application-architecture.md) — Controllers, services, repositories, DTOs, hooks, Admin SPA, and public themes.
+- [technical-architecture.md](technical-architecture.md) — Runtime, HTTP/DI framework, database ORM, frontend stack, and ESLint guardrails.
+- [data-architecture.md](data-architecture.md) — Base PostgreSQL schema, namespaced metadata, media relationships, auth sessions/tokens, and plugin storage.
+- [infrastructure-architecture.md](infrastructure-architecture.md) — Hosting runtime, PostgreSQL, file storage, health checks, graceful reload, and multi-site isolation.
 
 ---
 
@@ -78,10 +94,11 @@ newsdify/
 │       ├── plugin.json               # Declarative manifest & permissions
 │       ├── src/index.ts              # Plugin source code
 │       └── dist/index.mjs            # Generated single-file ESM bundle
-└── site/                             # Website content (site-owned files)
+└── site/                             # Website content (default --site dir; any path allowed)
     ├── newsdify.config.json          # Site metadata & config
     ├── plugins/                      # Installed, pre-bundled plugin artifacts
     ├── themes/                       # Site themes & templates
+    ├── public/                       # Root-level static files (robots.txt, favicon.ico, etc.)
     └── uploads/                      # User-uploaded media
 ```
 

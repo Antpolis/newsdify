@@ -15,7 +15,7 @@ import {
   TERM_UPDATED_EVENT,
   type TermSavePayload
 } from "../hooks/index.js";
-import { termTaxonomyRegistry } from "../admin/registries.js";
+import { DEFAULT_TERM_TAXONOMIES } from "../hooks/filter/term-filter.hook.ts";
 
 export class TermServiceError extends Error {
   readonly status: number;
@@ -176,7 +176,10 @@ export class TermService extends BaseRepository<TermDto> {
     const conditions = [];
 
     if (query.taxonomy) {
-      if (!termTaxonomyRegistry.has(query.taxonomy)) {
+      const validTaxonomies = this.termFilterHook
+        ? await this.termFilterHook.getTaxonomies()
+        : [...DEFAULT_TERM_TAXONOMIES];
+      if (!validTaxonomies.some((t) => t.name === query.taxonomy)) {
         throw new TermServiceError(400, "INVALID_TAXONOMY", `Unknown taxonomy: ${query.taxonomy}`);
       }
       conditions.push(eq(terms.taxonomy, query.taxonomy));
@@ -215,7 +218,10 @@ export class TermService extends BaseRepository<TermDto> {
 
   async createTerm(input: CreateTermInput, actorId: string): Promise<TermDto> {
     const taxonomy = input.taxonomy?.trim();
-    if (!taxonomy || !termTaxonomyRegistry.has(taxonomy)) {
+    const validTaxonomies = this.termFilterHook
+      ? await this.termFilterHook.getTaxonomies()
+      : [...DEFAULT_TERM_TAXONOMIES];
+    if (!taxonomy || !validTaxonomies.some((t) => t.name === taxonomy)) {
       throw new TermServiceError(400, "INVALID_TAXONOMY", `Unknown taxonomy: ${input.taxonomy}`);
     }
 

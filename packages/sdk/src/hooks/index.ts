@@ -23,17 +23,10 @@ export function resolveUserSourceId(sourceId = "user"): string {
   return sourceId;
 }
 
-export interface HookRegistrationContext {
-  events: {
-    on<T = unknown>(event: string, handler: EventCallback<T>): void;
-  };
-  filters: {
-    register<T = unknown>(hook: string, handler: FilterCallback<T>): void;
-  };
-}
+import type { BaseContext } from "../context/base.context.ts";
 
 export function registerEvent<T = unknown>(
-  ctx: HookRegistrationContext,
+  ctx: Pick<BaseContext, "events">,
   event: string,
   handler: EventCallback<T>,
   sourceId = "user"
@@ -42,12 +35,62 @@ export function registerEvent<T = unknown>(
   ctx.events.on(event, handler);
 }
 
+export function listEvents(
+  ctx: Pick<BaseContext, "events">,
+  event?: string
+): Array<{ sourceId: string; order: number }> {
+  return ctx.events.list?.(event) ?? [];
+}
+
+export function removeEvent<T = unknown>(
+  ctx: Pick<BaseContext, "events">,
+  event: string,
+  handler: EventCallback<T>,
+  sourceId = "user"
+): boolean {
+  resolveUserSourceId(sourceId);
+  return ctx.events.remove?.(event, handler, sourceId) ?? false;
+}
+
 export function registerFilter<T = unknown>(
-  ctx: HookRegistrationContext,
+  ctx: Pick<BaseContext, "filters">,
   hook: string,
   handler: FilterCallback<T>,
   sourceId = "user"
 ): void {
   resolveUserSourceId(sourceId);
   ctx.filters.register(hook, handler);
+}
+
+export function listFilters(
+  ctx: Pick<BaseContext, "filters">,
+  hook?: string
+): Array<{ sourceId: string; order: number }> {
+  return ctx.filters.list?.(hook) ?? [];
+}
+
+export function removeFilter<T = unknown>(
+  ctx: Pick<BaseContext, "filters">,
+  hook: string,
+  handler: FilterCallback<T>,
+  sourceId = "user"
+): boolean {
+  resolveUserSourceId(sourceId);
+  return ctx.filters.remove?.(hook, handler, sourceId) ?? false;
+}
+
+export function emitEvent<T = unknown>(
+  ctx: Pick<BaseContext, "events">,
+  event: string,
+  payload: T
+): Promise<void> {
+  return ctx.events.emit(event, payload);
+}
+
+export function applyFilter<T = unknown>(
+  ctx: Pick<BaseContext, "filters">,
+  hook: string,
+  initialValue: T
+): Promise<T> {
+  return ctx.filters.apply(hook, initialValue);
 }

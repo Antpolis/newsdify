@@ -65,6 +65,7 @@ export interface WebsiteRuntimeOptions {
   dataStore?: PluginDataStore;
   uploadsDir?: string;
   themesDir?: string;
+  publicDir?: string;
   siteConfig?: SiteConfig;
   adminDistDir?: string;
 }
@@ -452,6 +453,22 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
           }
         });
       });
+    }
+
+    // Site-owned root-level static files (e.g. robots.txt, favicon.ico) from <siteDir>/public/
+    // Mounted after core/admin/plugin/theme routes so it cannot shadow reserved paths,
+    // and with index: false + fallthrough: true so "/" and unknown paths continue to CMS SSR.
+    if (options?.publicDir) {
+      app.use(
+        express.static(path.resolve(options.publicDir), {
+          index: false,
+          fallthrough: true,
+          dotfiles: "ignore",
+          setHeaders: (res) => {
+            res.setHeader("X-Content-Type-Options", "nosniff");
+          }
+        })
+      );
     }
 
     // ADR-003: Public SSR catch-all GET/HEAD route mounts strictly LAST
