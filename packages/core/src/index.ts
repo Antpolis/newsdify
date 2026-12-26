@@ -38,3 +38,4 @@ export {
   type RunMigrationsOptions
 } from "./db/index.js";
 export * from "./admin/index.js";
+export * from "./theme/index.js";

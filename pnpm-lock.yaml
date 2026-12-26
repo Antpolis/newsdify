@@ -42,9 +42,15 @@ importers:
       '@newsdify/sdk':
         specifier: workspace:*
         version: link:../sdk
+      '@vitejs/plugin-vue':
+        specifier: ^5.2.1
+        version: 5.2.4(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16))(vue@3.5.48(typescript@5.9.3))
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
+      vite:
+        specifier: ^8.4.6
+        version: 8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)
     devDependencies:
       '@types/node':
         specifier: ^22.10.0
@@ -58,6 +64,9 @@ importers:
       '@newsdify/sdk':
         specifier: workspace:*
         version: link:../sdk
+      '@newsdify/ui':
+        specifier: workspace:*
+        version: link:../ui
       '@tsed/core':
         specifier: ^8.53.5
         version: 8.53.5
@@ -85,12 +94,18 @@ importers:
       multer:
         specifier: ^2.5.0
         version: 2.5.0
+      path-to-regexp:
+        specifier: ^8.2.0
+        version: 8.4.2
       pg:
         specifier: ^8.23.1
         version: 8.23.1
       reflect-metadata:
         specifier: ^0.2.2
         version: 0.2.2
+      vue:
+        specifier: ^3.5.13
+        version: 3.5.48(typescript@5.9.3)
     devDependencies:
       '@types/express':
         specifier: ^5.0.1
@@ -112,6 +127,21 @@ importers:
         version: 4.23.16
 
   packages/sdk: {}
+
+  packages/ui:
+    devDependencies:
+      '@vitejs/plugin-vue':
+        specifier: ^5.2.1
+        version: 5.2.4(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16))(vue@3.5.48(typescript@5.9.3))
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
+      vite:
+        specifier: ^8.4.6
+        version: 8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16)
+      vue:
+        specifier: ^3.5.13
+        version: 3.5.48(typescript@5.9.3)
 
 packages:
 

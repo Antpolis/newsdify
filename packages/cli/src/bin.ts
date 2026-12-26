@@ -5,6 +5,7 @@ import {
   startWebsiteServer
 } from "@newsdify/core";
 import { buildAndScanPlugin } from "./plugin-build.js";
+import { buildAndScanTheme } from "./theme-build.js";
 import { lintSdkComponentsInWorkspace } from "./sdk-component-lint.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
@@ -32,10 +33,11 @@ function printHelp() {
   console.log(`newsdify CLI
 
 Usage:
-  newsdify start [--site ./site] [--plugins-dir <dir>] [--uploads-dir <dir>] [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>] [--port 3000]
-  newsdify dev   [--site ./site] [--plugins-dir <dir>] [--uploads-dir <dir>] [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>] [--port 3000]
+  newsdify start [--site ./site/default] [--plugins-dir <dir>] [--uploads-dir <dir>] [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>] [--port 3000]
+  newsdify dev   [--site ./site/default] [--plugins-dir <dir>] [--uploads-dir <dir>] [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>] [--port 3000]
   newsdify db migrate [--db-host <host>] [--db-port 5432] [--db-user <user>] [--db-password <pass>] [--db-name <db>]
-  newsdify plugin build <plugin-dir> [--out <site/plugins/id>]
+  newsdify plugin build <plugin-dir> [--out <site/default/plugins/id>]
+  newsdify theme build <theme-dir> [--out <site/default/themes/id>]
   newsdify lint [--root <workspace-dir>]
 `);
 }
@@ -46,7 +48,7 @@ if (!command || command === "--help" || command === "-h") {
 }
 
 if (command === "start" || command === "dev") {
-  const siteDir = getFlag("--site") ?? process.env.SITE_DIR ?? "./site";
+  const siteDir = getFlag("--site") ?? process.env.SITE_DIR ?? "./site/default";
   const pluginsDir = getFlag("--plugins-dir") ?? process.env.PLUGINS_DIR;
   const uploadsDir = getFlag("--uploads-dir") ?? process.env.UPLOADS_DIR;
   const dbHost = getFlag("--db-host");
@@ -109,6 +111,26 @@ if (command === "start" || command === "dev") {
   console.log(`Built and verified plugin bundle: ${bundlePath}`);
   if (outDir) {
     console.log(`Installed bundle into: ${outDir}`);
+  }
+} else if (command === "theme" && args[1] === "build") {
+  const targetDir = args[2];
+  if (!targetDir) {
+    console.error("Missing <theme-dir>. Example: newsdify theme build themes/default");
+    process.exit(1);
+  }
+  const outDir = getFlag("--out");
+  try {
+    const { bundlePath, cssPath } = await buildAndScanTheme(targetDir, outDir);
+    console.log(`Built and verified theme bundle: ${bundlePath}`);
+    if (cssPath) {
+      console.log(`Extracted theme CSS: ${cssPath}`);
+    }
+    if (outDir) {
+      console.log(`Installed theme into: ${outDir}`);
+    }
+  } catch (err: unknown) {
+    console.error(err instanceof Error ? err.message : String(err));
+    process.exit(1);
   }
 } else if (command === "lint") {
   const rootDir = getFlag("--root") ?? process.cwd();

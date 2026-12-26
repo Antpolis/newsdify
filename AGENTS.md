@@ -19,20 +19,23 @@ Newsdify is a project **rethinking the CMS** — built with **TypeScript**, **No
 
 ```bash
 pnpm install                                                          # Install workspace dependencies
-pnpm build                                                            # Build sdk, core, and cli
+pnpm build                                                            # Build sdk, ui, core, cli, admin
 pnpm test                                                             # Run core and cli tests
 pnpm lint                                                             # Lint SDK components for the N prefix convention
-pnpm newsdify plugin build plugins/<id> --out site/plugins/<id>       # Bundle, scan, and install a plugin
-pnpm dev                                                              # Start local dev server using ./site
+pnpm newsdify plugin build plugins/<id> --out site/default/plugins/<id>   # Bundle, scan, and install a plugin
+pnpm newsdify theme build themes/<id> --out site/default/themes/<id>      # Bundle, scan, and install a theme
+pnpm dev                                                              # Start local dev server using ./site/default
 ```
 
 ## Project Layout
 
 - `packages/sdk` (`@newsdify/sdk`) — Zero-dependency plugin SDK (built with Vite + `tsc --emitDeclarationOnly`).
-- `packages/core` (`@newsdify/core`) — Website runtime, Ts.ED v8 HTTP server, plugin loader, secret stripping, and scoped data store (built with Vite + `tsc --emitDeclarationOnly`).
-- `packages/cli` (`@newsdify/cli`) — CLI for local dev server and plugin build/scan/install.
+- `packages/ui` (`@newsdify/ui`) — Vue 3 `N`-prefixed theme components and shared `PublicPageContext` types.
+- `packages/core` (`@newsdify/core`) — Website runtime, Ts.ED v8 HTTP server, plugin loader, theme loader/SSR, secret stripping, and scoped data store (built with Vite + `tsc --emitDeclarationOnly`).
+- `packages/cli` (`@newsdify/cli`) — CLI for local dev server, plugin build/scan/install, and theme build/scan/install.
 - `plugins/` — First-party plugin sources (e.g. `plugins/commerce`).
-- `site/` — Site configuration (`newsdify.config.json`), installed plugin bundles, themes, and uploads.
+- `themes/` — First-party theme sources (e.g. `themes/default`).
+- `site/` — Per-site directories (`site/<site-id>/`, e.g. `site/default/` with `newsdify.config.json`, installed plugin bundles, themes, and uploads).
 - `docs/` — Architecture docs and ADRs.
 
 ## GitHub Project & Issue/Spec Config
