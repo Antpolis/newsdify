@@ -2,10 +2,12 @@ import { builtinModules } from "node:module";
 import { defineConfig } from "vite";
 import pkg from "./package.json" with { type: "json" };
 
+const dependencyNames = Object.keys(pkg.dependencies ?? {});
 const external = [
   ...builtinModules,
   ...builtinModules.map((m) => `node:${m}`),
-  ...Object.keys(pkg.dependencies ?? {})
+  ...dependencyNames,
+  ...dependencyNames.map((dep) => new RegExp(`^${dep.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:/|$)`))
 ];
 
 export default defineConfig({
