@@ -17,6 +17,16 @@ import type {
 } from "@newsdify/sdk";
 import { InMemoryDataStore, PermissionError, type PluginDataStore } from "./data.js";
 import type { DatabaseConnection } from "./db/client.js";
+import type { SiteConfig } from "./interfaces/index.js";
+import {
+  getTemplateCandidates,
+  isValidThemeId,
+  loadThemeFromDir,
+  renderThemePage,
+  resolveTemplate,
+  resolveUrl,
+  type LoadedTheme
+} from "./theme/index.js";
 import { TsedServer } from "./TsedServer.js";
 import { AuthController } from "./controllers/AuthController.js";
 import { ContentController } from "./controllers/ContentController.js";
@@ -30,7 +40,8 @@ export const RESERVED_CORE_PREFIXES = [
   "/ready",
   "/api/admin",
   "/admin",
-  "/uploads"
+  "/uploads",
+  "/themes"
 ] as const;
 
 function isReservedCorePath(candidatePath: string): boolean {
@@ -52,6 +63,8 @@ export interface WebsiteRuntimeOptions {
   db?: DatabaseConnection;
   dataStore?: PluginDataStore;
   uploadsDir?: string;
+  themesDir?: string;
+  siteConfig?: SiteConfig;
   adminDistDir?: string;
 }
 
@@ -72,8 +85,10 @@ export interface WebsiteRuntime {
   app: Express;
   data: PluginDataStore;
   loadedPlugins: Map<string, PluginManifest>;
+  loadedTheme: LoadedTheme | undefined;
   pluginErrors: PluginErrorRecord[];
   loadPluginFromDir(pluginDir: string): Promise<PluginManifest>;
+  loadTheme(themeId: string): Promise<LoadedTheme | undefined>;
   markReady(): void;
   emitEvent<T = unknown>(event: string, payload: T): Promise<void>;
   applyFilters<T = unknown>(hook: string, initialValue: T): Promise<T>;
@@ -98,6 +113,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
   let db: DatabaseConnection | undefined = options?.db;
   const loadedPlugins = new Map<string, PluginManifest>();
   const pluginErrors: PluginErrorRecord[] = [];
+  let loadedTheme: LoadedTheme | undefined;
 
   const eventListeners = new Map<string, Array<{ pluginId: string; handler: EventCallback }>>();
   const filterHandlers = new Map<string, Array<{ pluginId: string; handler: FilterCallback }>>();
@@ -244,6 +260,15 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     return manifest;
   }
 
+  async function loadTheme(themeId: string): Promise<LoadedTheme | undefined> {
+    if (!options?.themesDir) {
+      return undefined;
+    }
+    const theme = await loadThemeFromDir(options.themesDir, themeId);
+    loadedTheme = theme;
+    return theme;
+  }
+
   async function listen(port: number, host = "0.0.0.0"): Promise<Server> {
     const p = await PlatformExpress.bootstrap(TsedServer, {
       httpPort: false,
@@ -320,7 +345,12 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     }
     app.use((req, res, next) => {
       if (isReservedCorePath(req.path)) {
-        if (req.path === "/admin" || req.path.startsWith("/admin/")) {
+        if (
+          req.path === "/admin" ||
+          req.path.startsWith("/admin/") ||
+          req.path === "/themes" ||
+          req.path.startsWith("/themes/")
+        ) {
           next();
           return;
         }
@@ -364,6 +394,140 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
 
     app.use(pluginRouter);
 
+    // Theme static assets strictly from <themesDir>/<themeId>/dist/
+    const resolvedThemesDir = options?.themesDir ? path.resolve(options.themesDir) : undefined;
+    if (resolvedThemesDir) {
+      app.use("/themes/:themeId", (req, res) => {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          res.status(405).json({ error: "Method not allowed" });
+          return;
+        }
+        const themeId = req.params.themeId;
+        if (!themeId || !isValidThemeId(themeId)) {
+          res.status(404).json({ error: "Theme asset not found" });
+          return;
+        }
+
+        const rawRel = req.path.replace(/^\/+/, "");
+        let decodedRel: string;
+        try {
+          decodedRel = decodeURIComponent(rawRel);
+        } catch {
+          res.status(400).json({ error: "Invalid asset path" });
+          return;
+        }
+
+        if (
+          !decodedRel ||
+          decodedRel.includes("\0") ||
+          decodedRel.includes("\\") ||
+          decodedRel.split("/").includes("..")
+        ) {
+          res.status(404).json({ error: "Theme asset not found" });
+          return;
+        }
+
+        const distDir = path.resolve(resolvedThemesDir, themeId, "dist");
+        const targetPath = path.resolve(distDir, decodedRel);
+        const rel = path.relative(distDir, targetPath);
+        if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) {
+          res.status(404).json({ error: "Theme asset not found" });
+          return;
+        }
+
+        if (!existsSync(targetPath)) {
+          res.status(404).json({ error: "Theme asset not found" });
+          return;
+        }
+
+        res.setHeader("X-Content-Type-Options", "nosniff");
+        if (targetPath.endsWith(".css")) {
+          res.setHeader("Content-Type", "text/css; charset=utf-8");
+        }
+        res.sendFile(targetPath, (err) => {
+          if (err && !res.headersSent) {
+            res.status(404).json({ error: "Theme asset not found" });
+          }
+        });
+      });
+    }
+
+    // ADR-003: Public SSR catch-all GET/HEAD route mounts strictly LAST
+    app.use(async (req, res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        next();
+        return;
+      }
+      if (!db || !loadedTheme) {
+        next();
+        return;
+      }
+
+      try {
+        const result = await resolveUrl(
+          db.db,
+          req.path,
+          req.query as Record<string, string | string[] | undefined>,
+          options?.siteConfig ?? {}
+        );
+
+        if (result.kind === "redirect") {
+          res.redirect(result.statusCode, result.toPath);
+          return;
+        }
+
+        const pageContext = await applyFilters("theme.page_context", result.pageContext);
+        const hierarchy = await applyFilters("theme.template_hierarchy", {
+          candidates: getTemplateCandidates(result.route),
+          route: result.route
+        });
+        const templateName = resolveTemplate(
+          loadedTheme.module.templates,
+          result.route,
+          () => hierarchy
+        );
+
+        const rendered = await renderThemePage({
+          theme: loadedTheme.module,
+          themeId: loadedTheme.id,
+          templateName,
+          pageContext,
+          statusCode: result.statusCode
+        });
+
+        if (rendered.error) {
+          log("error", "Theme SSR render failed", {
+            themeId: loadedTheme.id,
+            templateName,
+            path: req.path,
+            error:
+              rendered.error instanceof Error ? rendered.error.message : String(rendered.error)
+          });
+        }
+
+        await emitEvent("theme.rendered", {
+          themeId: loadedTheme.id,
+          route: result.route,
+          templateName: rendered.templateName,
+          statusCode: rendered.statusCode
+        });
+
+        res.status(rendered.statusCode).type("html").send(rendered.html);
+      } catch (err) {
+        log("error", "Public SSR route error", {
+          themeId: loadedTheme.id,
+          path: req.path,
+          error: err instanceof Error ? err.message : String(err)
+        });
+        res
+          .status(500)
+          .type("html")
+          .send(
+            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Error</title></head><body><main><h1>500 — Internal Server Error</h1><p>Something went wrong while rendering this page.</p></main></body></html>"
+          );
+      }
+    });
+
     platform = p;
     const httpServer = createServer(app);
     return new Promise((resolve, reject) => {
@@ -400,8 +564,12 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     app,
     data,
     loadedPlugins,
+    get loadedTheme() {
+      return loadedTheme;
+    },
     pluginErrors,
     loadPluginFromDir,
+    loadTheme,
     markReady: () => {
       isReady = true;
     },

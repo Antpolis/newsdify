@@ -12,7 +12,7 @@ export async function startWebsiteServer(
 ): Promise<{
   runtime: WebsiteRuntime;
   config: SiteConfig;
-  paths: { siteDir: string; pluginsDir: string; uploadsDir: string };
+  paths: { siteDir: string; pluginsDir: string; uploadsDir: string; themesDir: string };
 }> {
   // Strip secrets from process.env before importing any plugin code
   const secrets = captureAndStripSecrets();
@@ -23,6 +23,9 @@ export async function startWebsiteServer(
   );
   const resolvedUploadsDir = path.resolve(
     options.uploadsDir ?? path.join(resolvedSiteDir, "uploads")
+  );
+  const resolvedThemesDir = path.resolve(
+    options.themesDir ?? path.join(resolvedSiteDir, "themes")
   );
 
   const hasDbConfig =
@@ -70,6 +73,8 @@ export async function startWebsiteServer(
     db: dbConnection,
     dataStore: dbConnection ? new PostgresDataStore(dbConnection.db) : undefined,
     uploadsDir: resolvedUploadsDir,
+    themesDir: resolvedThemesDir,
+    siteConfig: config,
     adminDistDir: options.adminDistDir
   });
 
@@ -83,6 +88,24 @@ export async function startWebsiteServer(
       }
     } catch {
       // No plugins directory yet; boot core cleanly
+    }
+
+    if (config.theme) {
+      try {
+        await runtime.loadTheme(config.theme);
+      } catch (err) {
+        if (options.logger ?? true) {
+          console.warn(
+            JSON.stringify({
+              level: "warn",
+              msg: "Configured theme could not be loaded",
+              theme: config.theme,
+              themesDir: resolvedThemesDir,
+              error: err instanceof Error ? err.message : String(err)
+            })
+          );
+        }
+      }
     }
 
     runtime.markReady();
@@ -104,6 +127,8 @@ export async function startWebsiteServer(
         siteDir: resolvedSiteDir,
         pluginsDir: resolvedPluginsDir,
         uploadsDir: resolvedUploadsDir,
+        themesDir: resolvedThemesDir,
+        theme: runtime.loadedTheme?.id ?? null,
         database: database
           ? { host: database.host, port: database.port, database: database.database }
           : null,
@@ -130,7 +155,8 @@ export async function startWebsiteServer(
     paths: {
       siteDir: resolvedSiteDir,
       pluginsDir: resolvedPluginsDir,
-      uploadsDir: resolvedUploadsDir
+      uploadsDir: resolvedUploadsDir,
+      themesDir: resolvedThemesDir
     }
   };
 }

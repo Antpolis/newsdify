@@ -20,13 +20,16 @@ Newsdify treats the **website** as the unit of execution, isolation, deployment,
 # 1. Install dependencies
 pnpm install
 
-# 2. Build all packages (sdk, core, cli)
+# 2. Build all packages (sdk, ui, core, cli, admin)
 pnpm build
 
-# 3. Bundle, security-scan, and install the sample plugin into site/plugins/
-pnpm newsdify plugin build plugins/commerce --out site/plugins/commerce
+# 3. Bundle, security-scan, and install the sample plugin into site/default/plugins/
+pnpm newsdify plugin build plugins/commerce --out site/default/plugins/commerce
 
-# 4. Start the local development server
+# 4. Bundle, security-scan, and install the default theme into site/default/themes/
+pnpm newsdify theme build themes/default --out site/default/themes/default
+
+# 5. Start the local development server
 pnpm dev
 ```
 
@@ -96,10 +99,12 @@ Missing flags fall back to `NEWSDIFY_SECRET_DB_*` (`_HOST`, `_PORT`, `_USERNAME`
 ```text
 packages/
   sdk/      # @newsdify/sdk  — zero-dependency plugin contract
+  ui/       # @newsdify/ui   — Vue 3 N-prefixed theme components & page context types
   core/     # @newsdify/core — Express.js website runtime
-  cli/      # @newsdify/cli  — unified `newsdify` CLI (start, dev, plugin build, lint)
+  cli/      # @newsdify/cli  — unified `newsdify` CLI (start, dev, plugin build, theme build, lint)
 plugins/    # Plugin source workspaces (e.g. plugins/commerce)
-site/       # Site-owned content (config, plugins, themes, uploads)
+themes/     # Theme source workspaces (e.g. themes/default)
+site/       # Per-site owned content: site/<site-id>/ (e.g. site/default/{plugins,themes,uploads})
 docs/       # Architecture docs and ADRs
 ```
 

@@ -27,3 +27,11 @@ export {
   type ResolveUrlPageResult,
   type ResolveUrlResult
 } from "./resolve-url.js";
+
+export {
+  loadThemeFromDir,
+  isValidThemeId,
+  THEME_ID_RE,
+  type ThemeManifest,
+  type LoadedTheme
+} from "./loader.js";
