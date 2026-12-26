@@ -20,5 +20,14 @@ export {
   media_terms,
   settings,
   redirects,
-  plugin_records
+  plugin_records,
+  resolveDatabaseConfig,
+  validateDatabaseConfig,
+  toPoolConfig,
+  createDatabase,
+  resolveMigrationsFolder,
+  runMigrations,
+  type DatabaseConnection,
+  type NewsdifyDatabase,
+  type RunMigrationsOptions
 } from "./db/index.js";
