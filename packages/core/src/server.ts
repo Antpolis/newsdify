@@ -69,7 +69,8 @@ export async function startWebsiteServer(
     logger: options.logger ?? true,
     db: dbConnection,
     dataStore: dbConnection ? new PostgresDataStore(dbConnection.db) : undefined,
-    uploadsDir: resolvedUploadsDir
+    uploadsDir: resolvedUploadsDir,
+    adminDistDir: options.adminDistDir
   });
 
   try {

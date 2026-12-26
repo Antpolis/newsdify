@@ -30,11 +30,30 @@ pnpm newsdify plugin build plugins/commerce --out site/plugins/commerce
 pnpm dev
 ```
 
-Once running, check the health and readiness endpoints:
+Once running, check the health, readiness, and admin endpoints:
 
 - `GET http://localhost:3000/health`
 - `GET http://localhost:3000/ready`
+- `GET http://localhost:3000/admin` (Admin SPA — redirects to `/admin/login` when unauthenticated)
+- `GET http://localhost:3000/admin/login`
+- `GET http://localhost:3000/admin/setup` (Setup Wizard placeholder)
 - `GET http://localhost:3000/plugins/commerce/products`
+
+### Admin MVP & Bootstrap Account
+
+When starting against a PostgreSQL database with an empty `users` table, `@newsdify/core` idempotently creates a single temporary `admin` user (`scrypt`-hashed password, logged as a `WARN` without ever printing the password).
+
+Override the bootstrap credentials with environment variables before starting:
+
+- `NEWSDIFY_SECRET_ADMIN_EMAIL` (default: `admin@newsdify.local`)
+- `NEWSDIFY_SECRET_ADMIN_PASSWORD` (default: generated temporary password when unset — set explicitly for repeatable local access)
+
+Like all `NEWSDIFY_SECRET_*` variables, these are stripped from `process.env` before any plugin code is loaded. Once signed in at `/admin/login`, you can use:
+
+- **Dashboard (`/admin`)** — Quick Article Posting widget
+- **Contents (`/admin/contents`)** — Create/edit/filter/search `article` and `page` records, link Terms & Media
+- **Terms (`/admin/terms`)** — Manage `category` and `tag` hierarchies and cover media
+- **Media (`/admin/media`)** — Upload files to `site/uploads/`, edit `alt` text, link Terms, and safely delete unreferenced items
 
 ### Running with the CLI
 

@@ -16,6 +16,7 @@ export interface StartServerOptions {
   siteDir: string;
   pluginsDir?: string;
   uploadsDir?: string;
+  adminDistDir?: string;
   database?: DatabaseConfig;
   port?: number;
   host?: string;
