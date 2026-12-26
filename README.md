@@ -51,7 +51,22 @@ pnpm newsdify start \
   --port 3000
 ```
 
-You can also pass database credentials via `NEWSDIFY_SECRET_DB_*` environment variables (`_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_NAME`). Core strips all `NEWSDIFY_SECRET_*` variables from `process.env` before loading any plugin code.
+You can also pass database credentials via `NEWSDIFY_SECRET_DB_*` environment variables (`_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_DATABASE`). Core strips all `NEWSDIFY_SECRET_*` variables from `process.env` before loading any plugin code.
+
+### Running Database Migrations
+
+Migrations are explicit and idempotent — `newsdify start` and `newsdify dev` never run migrations automatically:
+
+```bash
+pnpm newsdify db migrate \
+  --db-host localhost \
+  --db-port 5432 \
+  --db-user newsdify \
+  --db-password secret \
+  --db-name newsdify
+```
+
+Missing flags fall back to `NEWSDIFY_SECRET_DB_*` (`_HOST`, `_PORT`, `_USERNAME`, `_PASSWORD`, `_DATABASE`). The command exits `0` on success (including idempotent re-runs) and `1` on invalid config or migration failure without printing passwords.
 
 ---
 
@@ -95,6 +110,17 @@ Run a full build, test, and lint check:
 
 ```bash
 pnpm build && pnpm test && pnpm lint
+```
+
+Run the live PostgreSQL integration tests (skipped automatically when unset):
+
+```bash
+NEWSDIFY_TEST_DB_HOST=127.0.0.1 \
+NEWSDIFY_TEST_DB_PORT=5432 \
+NEWSDIFY_TEST_DB_USERNAME=newsdify \
+NEWSDIFY_TEST_DB_PASSWORD=newsdify \
+NEWSDIFY_TEST_DB_DATABASE=newsdify \
+pnpm test
 ```
 
 ---
