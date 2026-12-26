@@ -17,3 +17,13 @@ export {
   type RenderThemePageOptions,
   type RenderThemePageResult
 } from "./ssr.js";
+
+export {
+  resolveUrl,
+  parsePageParam,
+  DEFAULT_PER_PAGE,
+  type ResolveUrlQuery,
+  type ResolveUrlRedirectResult,
+  type ResolveUrlPageResult,
+  type ResolveUrlResult
+} from "./resolve-url.js";
