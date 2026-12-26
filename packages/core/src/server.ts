@@ -2,6 +2,7 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { captureAndStripSecrets } from "./secrets.js";
 import { PostgresDataStore } from "./data.js";
+import { ensureBootstrapAdmin } from "./admin/index.js";
 import { createDatabase, resolveDatabaseConfig, type DatabaseConnection } from "./db/index.js";
 import { createWebsiteRuntime, type WebsiteRuntime } from "./runtime.js";
 import type { DatabaseConfig, SiteConfig, StartServerOptions } from "./interfaces/index.js";
@@ -49,6 +50,15 @@ export async function startWebsiteServer(
     dbConnection = createDatabase(database);
     try {
       await dbConnection.ping();
+      await ensureBootstrapAdmin(dbConnection.db, {
+        email: secrets.get("NEWSDIFY_SECRET_ADMIN_EMAIL"),
+        password: secrets.get("NEWSDIFY_SECRET_ADMIN_PASSWORD"),
+        logger: (msg) => {
+          if (options.logger ?? true) {
+            console.warn(msg);
+          }
+        }
+      });
     } catch (err) {
       await dbConnection.close().catch(() => {});
       throw err;
@@ -58,7 +68,9 @@ export async function startWebsiteServer(
   const runtime = createWebsiteRuntime({
     logger: options.logger ?? true,
     db: dbConnection,
-    dataStore: dbConnection ? new PostgresDataStore(dbConnection.db) : undefined
+    dataStore: dbConnection ? new PostgresDataStore(dbConnection.db) : undefined,
+    uploadsDir: resolvedUploadsDir,
+    adminDistDir: options.adminDistDir
   });
 
   try {

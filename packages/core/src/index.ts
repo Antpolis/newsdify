@@ -37,3 +37,4 @@ export {
   type NewsdifyDatabase,
   type RunMigrationsOptions
 } from "./db/index.js";
+export * from "./admin/index.js";

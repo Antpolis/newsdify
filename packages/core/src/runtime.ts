@@ -1,8 +1,9 @@
 import "reflect-metadata";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
 import express, { type Express } from "express";
 import { PlatformExpress } from "@tsed/platform-express";
 import { PlatformBuilder } from "@tsed/platform-http";
@@ -17,7 +18,27 @@ import type {
 import { InMemoryDataStore, PermissionError, type PluginDataStore } from "./data.js";
 import type { DatabaseConnection } from "./db/client.js";
 import { TsedServer } from "./TsedServer.js";
+import { AuthController } from "./controllers/AuthController.js";
+import { ContentController } from "./controllers/ContentController.js";
 import { HealthController } from "./controllers/HealthController.js";
+import { MediaController } from "./controllers/MediaController.js";
+import { MetaController } from "./controllers/MetaController.js";
+import { TermController } from "./controllers/TermController.js";
+
+export const RESERVED_CORE_PREFIXES = [
+  "/health",
+  "/ready",
+  "/api/admin",
+  "/admin",
+  "/uploads"
+] as const;
+
+function isReservedCorePath(candidatePath: string): boolean {
+  const normalized = candidatePath.startsWith("/") ? candidatePath : `/${candidatePath}`;
+  return RESERVED_CORE_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+  );
+}
 
 export interface PluginErrorRecord {
   pluginId: string;
@@ -30,6 +51,21 @@ export interface WebsiteRuntimeOptions {
   logger?: boolean;
   db?: DatabaseConnection;
   dataStore?: PluginDataStore;
+  uploadsDir?: string;
+  adminDistDir?: string;
+}
+
+function resolveDefaultAdminDistDir(): string | undefined {
+  const candidates = [
+    path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../admin/dist"),
+    path.resolve(process.cwd(), "packages/admin/dist")
+  ];
+  for (const distDir of candidates) {
+    if (existsSync(path.join(distDir, "index.html"))) {
+      return distDir;
+    }
+  }
+  return undefined;
 }
 
 export interface WebsiteRuntime {
@@ -118,6 +154,13 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     const normalizedPrefix = prefix.startsWith("/") ? prefix : `/${prefix}`;
     const normalizedPath = routePath.startsWith("/") ? routePath : `/${routePath}`;
     const fullPath = `${normalizedPrefix.replace(/\/$/, "")}${normalizedPath}`;
+
+    if (isReservedCorePath(normalizedPrefix) || isReservedCorePath(fullPath)) {
+      throw new PermissionError(
+        pluginId,
+        `Route "${fullPath}" conflicts with reserved core prefix`
+      );
+    }
 
     pluginRouter[method](fullPath, async (req, res) => {
       try {
@@ -225,9 +268,101 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       }
     });
 
+    const authController = p.injector.get<AuthController>(AuthController);
+    authController?.setDependencies({
+      db: db?.db,
+      emitEvent
+    });
+
+    const metaController = p.injector.get<MetaController>(MetaController);
+    metaController?.setDependencies({
+      db: db?.db
+    });
+
+    const uploadsDir = options?.uploadsDir;
+    const mediaController = p.injector.get<MediaController>(MediaController);
+    mediaController?.setDependencies({
+      db: db?.db,
+      uploadsDir,
+      emitEvent,
+      applyFilters
+    });
+
+    const termController = p.injector.get<TermController>(TermController);
+    termController?.setDependencies({
+      db: db?.db,
+      applyFilters,
+      emitEvent
+    });
+
+    const contentController = p.injector.get<ContentController>(ContentController);
+    contentController?.setDependencies({
+      db: db?.db,
+      applyFilters,
+      emitEvent
+    });
+
     const rawApp = p.app.rawApp as Express;
+    // ADR-003: Core Ts.ED routes mount BEFORE plugin routes.
+    // Delegate only core HTTP paths to Ts.ED so its catch-all 404 handler
+    // does not swallow plugin routes.
+    if (uploadsDir) {
+      app.use(
+        "/uploads",
+        express.static(path.resolve(uploadsDir), {
+          index: false,
+          fallthrough: false,
+          setHeaders: (res) => {
+            res.setHeader("X-Content-Type-Options", "nosniff");
+          }
+        })
+      );
+    }
+    app.use((req, res, next) => {
+      if (isReservedCorePath(req.path)) {
+        if (req.path === "/admin" || req.path.startsWith("/admin/")) {
+          next();
+          return;
+        }
+        rawApp(req, res, next);
+        return;
+      }
+      next();
+    });
+    // Unknown /api/admin/* must always return JSON 404
+    app.use("/api/admin", (_req, res) => {
+      res.status(404).json({ error: "Not found" });
+    });
+
+    // Admin SPA static assets and history fallback (degrades gracefully to 404 if absent)
+    const rawAdminDistDir =
+      options?.adminDistDir !== undefined ? options.adminDistDir : resolveDefaultAdminDistDir();
+    const resolvedAdminDistDir = rawAdminDistDir ? path.resolve(rawAdminDistDir) : "";
+    const adminIndexHtml = resolvedAdminDistDir
+      ? path.join(resolvedAdminDistDir, "index.html")
+      : "";
+    if (resolvedAdminDistDir && existsSync(adminIndexHtml)) {
+      app.use(
+        "/admin/assets",
+        express.static(path.join(resolvedAdminDistDir, "assets"), {
+          index: false,
+          fallthrough: false
+        })
+      );
+      app.use("/admin", (req, res, next) => {
+        if (req.method !== "GET" && req.method !== "HEAD") {
+          next();
+          return;
+        }
+        res.sendFile(adminIndexHtml);
+      });
+    } else {
+      app.use("/admin", (_req, res) => {
+        res.status(404).json({ error: "Admin UI not found" });
+      });
+    }
+
     app.use(pluginRouter);
-    app.use(rawApp);
 
     platform = p;
     const httpServer = createServer(app);
