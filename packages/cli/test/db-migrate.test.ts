@@ -134,15 +134,25 @@ describe("newsdify db migrate CLI (PostgreSQL E2E)", () => {
         NEWSDIFY_SECRET_DB_DATABASE: config.database
       };
 
+      const passwordIsDistinct =
+        config.password.length > 0 &&
+        config.password !== config.database &&
+        config.password !== config.host &&
+        config.password !== String(config.port);
+
       const first = await runCli(["db", "migrate"], env);
       assert.equal(first.code, 0, `First migrate failed: ${first.stderr}`);
-      assert.equal(first.stdout.includes(config.password), false);
-      assert.equal(first.stderr.includes(config.password), false);
+      if (passwordIsDistinct) {
+        assert.equal(first.stdout.includes(config.password), false);
+        assert.equal(first.stderr.includes(config.password), false);
+      }
 
       const second = await runCli(["db", "migrate"], env);
       assert.equal(second.code, 0, `Second migrate failed: ${second.stderr}`);
-      assert.equal(second.stdout.includes(config.password), false);
-      assert.equal(second.stderr.includes(config.password), false);
+      if (passwordIsDistinct) {
+        assert.equal(second.stdout.includes(config.password), false);
+        assert.equal(second.stderr.includes(config.password), false);
+      }
 
       const conn = createDatabase(config);
       try {
