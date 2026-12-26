@@ -18,6 +18,7 @@ import { InMemoryDataStore, PermissionError, type PluginDataStore } from "./data
 import type { DatabaseConnection } from "./db/client.js";
 import { TsedServer } from "./TsedServer.js";
 import { AuthController } from "./controllers/AuthController.js";
+import { ContentController } from "./controllers/ContentController.js";
 import { HealthController } from "./controllers/HealthController.js";
 import { MediaController } from "./controllers/MediaController.js";
 import { MetaController } from "./controllers/MetaController.js";
@@ -274,6 +275,13 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
 
     const termController = p.injector.get<TermController>(TermController);
     termController?.setDependencies({
+      db: db?.db,
+      applyFilters,
+      emitEvent
+    });
+
+    const contentController = p.injector.get<ContentController>(ContentController);
+    contentController?.setDependencies({
       db: db?.db,
       applyFilters,
       emitEvent

@@ -103,3 +103,17 @@ export {
   type UpdateTermInput,
   type TermServiceDeps
 } from "./term-service.js";
+
+export {
+  ContentService,
+  ContentServiceError,
+  type ContentTermInput,
+  type ContentTermSummary,
+  type ContentMediaInput,
+  type ContentMediaSummary,
+  type ContentRecord,
+  type ListContentsQuery,
+  type CreateContentInput,
+  type UpdateContentInput,
+  type ContentServiceDeps
+} from "./content-service.js";
