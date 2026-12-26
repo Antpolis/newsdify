@@ -4,11 +4,12 @@ import { AuthController } from "./controllers/AuthController.js";
 import { HealthController } from "./controllers/HealthController.js";
 import { MediaController } from "./controllers/MediaController.js";
 import { MetaController } from "./controllers/MetaController.js";
+import { TermController } from "./controllers/TermController.js";
 
 @Configuration({
   acceptMimes: ["application/json", "multipart/form-data"],
   mount: {
-    "/": [HealthController, AuthController, MetaController, MediaController]
+    "/": [HealthController, AuthController, MetaController, MediaController, TermController]
   },
   middlewares: ["json-parser"],
   logger: {
