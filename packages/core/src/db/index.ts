@@ -15,3 +15,18 @@ export {
   redirects,
   plugin_records
 } from "./schema.js";
+export {
+  resolveDatabaseConfig,
+  validateDatabaseConfig,
+  toPoolConfig
+} from "./config.js";
+export {
+  createDatabase,
+  type DatabaseConnection,
+  type NewsdifyDatabase
+} from "./client.js";
+export {
+  resolveMigrationsFolder,
+  runMigrations,
+  type RunMigrationsOptions
+} from "./migrate.js";
