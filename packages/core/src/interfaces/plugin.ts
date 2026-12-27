@@ -1,3 +1,5 @@
+import type { NextFunction, Request, Response } from "express";
+
 export type EventCallback<T = unknown> = (payload: T) => void | Promise<void>;
 
 export type FilterCallback<TInput = unknown, TOutput = TInput> = (
@@ -34,6 +36,12 @@ export interface RouteRequest {
 
 export type RouteHandler = (req: RouteRequest) => unknown | Promise<unknown>;
 
+export type PublicMiddlewareHandler = (
+  req: Request,
+  res: Response,
+  next: NextFunction
+) => void | Promise<void>;
+
 export interface DataRecord {
   id: string;
   [key: string]: unknown;
@@ -49,6 +57,9 @@ export interface PluginContext extends BaseContext {
   routes: {
     get(path: string, handler: RouteHandler): void;
     post(path: string, handler: RouteHandler): void;
+  };
+  publicMiddlewares?: {
+    use(handler: PublicMiddlewareHandler, order?: number): void;
   };
   services: {
     register<T extends Record<string, unknown>>(name: string, service: T): void;

@@ -6,6 +6,7 @@ export type {
   BaseContext,
   RouteRequest,
   RouteHandler,
+  PublicMiddlewareHandler,
   DataRecord,
   ScopedDataStore,
   PluginContext,
