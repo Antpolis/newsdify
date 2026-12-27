@@ -1,0 +1,217 @@
+import { inject } from "vue";
+import {
+  NEWSDIFY_HEAD_COLLECTOR,
+  NEWSDIFY_UI_CONTEXT,
+  type ContentContext,
+  type ContentDto,
+  type ContentTermDto,
+  type MediaDto,
+  type NotFoundContext,
+  type TermContext,
+  type TermDto,
+  type UiBreadcrumbItem,
+  type UiContext,
+  type UiPagination,
+  type UiSeoMeta
+} from "./types.ts";
+
+function EscapeHtmlAttr(value: string): string {
+  return value
+    .replaceAll("&", "&amp;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;");
+}
+
+function BuildPageUrl(basePath: string, page: number): string {
+  const base = basePath || "/";
+  if (page <= 1) {
+    return base;
+  }
+  const separator = base.includes("?") ? "&" : "?";
+  return `${base}${separator}page=${page}`;
+}
+
+/** Injects the current `UiContext` provided by the Newsdify renderer. */
+export function UseUiContext<T extends UiContext = UiContext>(): T {
+  const ctx = inject(NEWSDIFY_UI_CONTEXT, undefined);
+  if (!ctx) {
+    throw new Error("NEWSDIFY_UI_CONTEXT is not provided in the current Vue component tree.");
+  }
+  return ctx as T;
+}
+
+/** Type guard checking whether a `UiContext` is a `ContentContext`. */
+export function IsContentContext(ctx: UiContext | null | undefined): ctx is ContentContext {
+  return Boolean(ctx && ctx.kind === "content");
+}
+
+/** Type guard checking whether a `UiContext` is a `TermContext`. */
+export function IsTermContext(ctx: UiContext | null | undefined): ctx is TermContext {
+  return Boolean(ctx && ctx.kind === "term");
+}
+
+/** Type guard checking whether a `UiContext` is a `NotFoundContext`. */
+export function IsNotFoundContext(ctx: UiContext | null | undefined): ctx is NotFoundContext {
+  return Boolean(ctx && ctx.kind === "not_found");
+}
+
+/** Merges base SEO metadata from `ctx` with optional overrides. */
+export function BuildSeoMeta(ctx: UiContext, overrides?: Partial<UiSeoMeta>): UiSeoMeta {
+  const base: UiSeoMeta = {
+    ...ctx.seo,
+    canonicalUrl: ctx.seo.canonicalUrl ?? ctx.canonicalUrl
+  };
+  if (!overrides) {
+    return base;
+  }
+  return {
+    ...base,
+    ...overrides
+  };
+}
+
+/**
+ * Computes SEO metadata from the injected `UiContext` (with optional overrides)
+ * and registers `<meta>` / `<link rel="canonical">` tags with `NEWSDIFY_HEAD_COLLECTOR`.
+ */
+export function UseSeoMeta(overrides?: Partial<UiSeoMeta>): UiSeoMeta {
+  const ctx = UseUiContext();
+  const meta = BuildSeoMeta(ctx, overrides);
+  const collector = inject(NEWSDIFY_HEAD_COLLECTOR, undefined);
+
+  if (collector) {
+    const tags: string[] = [];
+    if (meta.description) {
+      tags.push(`<meta name="description" content="${EscapeHtmlAttr(meta.description)}">`);
+    }
+    if (meta.ogTitle) {
+      tags.push(`<meta property="og:title" content="${EscapeHtmlAttr(meta.ogTitle)}">`);
+    }
+    if (meta.ogDescription) {
+      tags.push(`<meta property="og:description" content="${EscapeHtmlAttr(meta.ogDescription)}">`);
+    }
+    if (meta.ogImage) {
+      tags.push(`<meta property="og:image" content="${EscapeHtmlAttr(meta.ogImage)}">`);
+    }
+    if (meta.ogUrl) {
+      tags.push(`<meta property="og:url" content="${EscapeHtmlAttr(meta.ogUrl)}">`);
+    }
+    if (meta.ogType) {
+      tags.push(`<meta property="og:type" content="${EscapeHtmlAttr(meta.ogType)}">`);
+    }
+    if (meta.canonicalUrl) {
+      tags.push(`<link rel="canonical" href="${EscapeHtmlAttr(meta.canonicalUrl)}">`);
+    }
+    if (tags.length > 0) {
+      collector.push("afterHead", tags);
+    }
+  }
+
+  return meta;
+}
+
+/** Builds breadcrumb items for the given `UiContext`. */
+export function BuildBreadcrumbs(
+  ctx: UiContext,
+  options?: { homeLabel?: string }
+): UiBreadcrumbItem[] {
+  const homeLabel = options?.homeLabel ?? "Home";
+  const items: UiBreadcrumbItem[] = [{ label: homeLabel, to: "/" }];
+
+  if (IsTermContext(ctx)) {
+    items.push({ label: ctx.data.name });
+    return items;
+  }
+
+  if (IsContentContext(ctx)) {
+    if (ctx.type === "home" || !ctx.data) {
+      return [{ label: homeLabel }];
+    }
+    const primaryCategory = GetPrimaryTerm(ctx.data, "category");
+    if (primaryCategory) {
+      items.push({
+        label: primaryCategory.name,
+        to: `/category/${primaryCategory.slug}`
+      });
+    }
+    items.push({ label: ctx.data.title });
+    return items;
+  }
+
+  if (IsNotFoundContext(ctx)) {
+    items.push({ label: "Not Found" });
+  }
+
+  return items;
+}
+
+/** Builds pagination link metadata, omitting `?page=1` for page 1. */
+export function BuildPaginationLinks(
+  pagination: UiPagination,
+  basePath: string
+): {
+  prevUrl: string | null;
+  nextUrl: string | null;
+  pages: Array<{ page: number; url: string; isCurrent: boolean }>;
+} {
+  const prevUrl =
+    pagination.page > 1 ? BuildPageUrl(basePath, pagination.page - 1) : null;
+  const nextUrl =
+    pagination.page < pagination.totalPages
+      ? BuildPageUrl(basePath, pagination.page + 1)
+      : null;
+
+  const pages: Array<{ page: number; url: string; isCurrent: boolean }> = [];
+  for (let p = 1; p <= pagination.totalPages; p += 1) {
+    pages.push({
+      page: p,
+      url: BuildPageUrl(basePath, p),
+      isCurrent: p === pagination.page
+    });
+  }
+
+  return { prevUrl, nextUrl, pages };
+}
+
+/** Returns the cover `MediaDto` for a content item or term, or `null` if none exists. */
+export function GetCoverMedia(
+  entity: ContentDto | TermDto | null | undefined
+): MediaDto | null {
+  if (!entity) {
+    return null;
+  }
+  if ("cover" in entity && entity.cover) {
+    return entity.cover;
+  }
+  if ("media" in entity && Array.isArray(entity.media)) {
+    const coverByRole = entity.media.find((item) => item.role === "cover");
+    if (coverByRole) {
+      return coverByRole;
+    }
+    if (entity.coverMediaId) {
+      const coverById = entity.media.find((item) => item.id === entity.coverMediaId);
+      if (coverById) {
+        return coverById;
+      }
+    }
+  }
+  return null;
+}
+
+/** Returns the primary `ContentTermDto` for a content item, optionally filtered by taxonomy. */
+export function GetPrimaryTerm(
+  content: ContentDto | null | undefined,
+  taxonomy?: string
+): ContentTermDto | null {
+  if (!content || !Array.isArray(content.terms) || content.terms.length === 0) {
+    return null;
+  }
+  const candidates = taxonomy
+    ? content.terms.filter((term) => term.taxonomy === taxonomy)
+    : content.terms;
+  if (candidates.length === 0) {
+    return null;
+  }
+  return candidates.find((term) => term.isPrimary) ?? candidates[0] ?? null;
+}
