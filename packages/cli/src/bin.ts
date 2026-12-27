@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import {
   resolveDatabaseConfig,
   runMigrations,
@@ -6,6 +8,7 @@ import {
 } from "@newsdify/core";
 import { buildAndScanPlugin } from "./plugin-build.js";
 import { buildAndScanTheme } from "./theme-build.js";
+import { createThemeDevLoader } from "./theme-dev.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const command = args[0];
@@ -57,11 +60,34 @@ if (command === "start" || command === "dev") {
   const dbName = getFlag("--db-name");
   const portFlag = getFlag("--port");
   const port = portFlag ? Number(portFlag) : undefined;
-  await startWebsiteServer({
+
+  let themeDevLoader: Awaited<ReturnType<typeof createThemeDevLoader>> | undefined;
+  let activeTheme = "default";
+  if (command === "dev") {
+    try {
+      const raw = await readFile(path.join(siteDir, "newsdify.config.json"), "utf-8");
+      const parsed = JSON.parse(raw) as { theme?: string };
+      if (parsed.theme) activeTheme = parsed.theme;
+    } catch {
+      // Optional config
+    }
+    const themeDir = path.join(siteDir, "themes", activeTheme);
+    try {
+      themeDevLoader = await createThemeDevLoader(themeDir);
+      console.info(`[newsdify dev] Vite theme dev loader active for "${activeTheme}" (${themeDir})`);
+    } catch {
+      // Fall back to pre-built theme if themeDir or index.vue is absent
+    }
+  }
+
+  const started = await startWebsiteServer({
     siteDir,
     pluginsDir,
     uploadsDir,
     publicDir,
+    devThemeLoader: themeDevLoader
+      ? { id: activeTheme, loadTheme: () => themeDevLoader!.loadTheme() }
+      : undefined,
     database: dbHost
       ? {
           host: dbHost,
@@ -74,6 +100,16 @@ if (command === "start" || command === "dev") {
     port,
     logger: true
   });
+
+  if (themeDevLoader) {
+    const loader = themeDevLoader;
+    const closeLoader = () => {
+      loader.close().catch(() => {});
+    };
+    process.once("SIGTERM", closeLoader);
+    process.once("SIGINT", closeLoader);
+    void started;
+  }
 } else if (command === "db" && args[1] === "migrate") {
   const dbHost = getFlag("--db-host");
   const dbPortFlag = getFlag("--db-port");

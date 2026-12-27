@@ -12,6 +12,15 @@ export interface DatabaseConfig {
   database: string;
 }
 
+export interface DevThemeLoader {
+  id: string;
+  loadTheme(): Promise<{
+    layout?: unknown;
+    setup?: (ctx: unknown) => void | Promise<void>;
+    templates: Record<string, unknown>;
+  }>;
+}
+
 export interface StartServerOptions {
   siteDir: string;
   pluginsDir?: string;
@@ -19,6 +28,7 @@ export interface StartServerOptions {
   themesDir?: string;
   publicDir?: string;
   adminDistDir?: string;
+  devThemeLoader?: DevThemeLoader;
   database?: DatabaseConfig;
   port?: number;
   host?: string;

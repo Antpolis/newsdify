@@ -29,7 +29,8 @@ export class ConfigService {
   private readonly defaults: Record<string, Record<string, unknown>>;
   private readonly env: NodeJS.ProcessEnv;
 
-  constructor(options: ConfigServiceOptions = {}) {
+  constructor(...args: [ConfigServiceOptions?]) {
+    const options = args[0] ?? {};
     if (options.loadEnv ?? !options.env) {
       dotenv.config();
     }

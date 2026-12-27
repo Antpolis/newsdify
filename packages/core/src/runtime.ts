@@ -18,7 +18,7 @@ import type {
 } from "@newsdify/sdk";
 import { InMemoryDataStore, PermissionError, type PluginDataStore } from "./data.js";
 import type { DatabaseConnection } from "./db/client.js";
-import type { SiteConfig } from "./interfaces/index.js";
+import type { DevThemeLoader, SiteConfig } from "./interfaces/index.js";
 import {
   getTemplateCandidates,
   isValidThemeId,
@@ -26,6 +26,7 @@ import {
   renderThemePage,
   resolveTemplate,
   resolveUrl,
+  type CompiledThemeModule,
   type LoadedTheme
 } from "./theme/index.js";
 import { TsedServer } from "./TsedServer.js";
@@ -66,6 +67,7 @@ export interface WebsiteRuntimeOptions {
   uploadsDir?: string;
   themesDir?: string;
   publicDir?: string;
+  devThemeLoader?: DevThemeLoader;
   siteConfig?: SiteConfig;
   adminDistDir?: string;
 }
@@ -477,12 +479,18 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         next();
         return;
       }
-      if (!db || !loadedTheme) {
+      if (!db || (!loadedTheme && !options?.devThemeLoader)) {
         next();
         return;
       }
 
+      const activeThemeId = options?.devThemeLoader?.id ?? loadedTheme!.id;
+
       try {
+        const activeThemeModule: CompiledThemeModule = options?.devThemeLoader
+          ? ((await options.devThemeLoader.loadTheme()) as CompiledThemeModule)
+          : loadedTheme!.module;
+
         const result = await resolveUrl(
           db.db,
           req.path,
@@ -501,14 +509,14 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
           route: result.route
         });
         const templateName = resolveTemplate(
-          loadedTheme.module.templates,
+          activeThemeModule.templates,
           result.route,
           () => hierarchy
         );
 
         const rendered = await renderThemePage({
-          theme: loadedTheme.module,
-          themeId: loadedTheme.id,
+          theme: activeThemeModule,
+          themeId: activeThemeId,
           templateName,
           pageContext,
           statusCode: result.statusCode
@@ -516,7 +524,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
 
         if (rendered.error) {
           log("error", "Theme SSR render failed", {
-            themeId: loadedTheme.id,
+            themeId: activeThemeId,
             templateName,
             path: req.path,
             error:
@@ -525,7 +533,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         }
 
         await emitEvent("theme.rendered", {
-          themeId: loadedTheme.id,
+          themeId: activeThemeId,
           route: result.route,
           templateName: rendered.templateName,
           statusCode: rendered.statusCode
@@ -534,7 +542,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         res.status(rendered.statusCode).type("html").send(rendered.html);
       } catch (err) {
         log("error", "Public SSR route error", {
-          themeId: loadedTheme.id,
+          themeId: activeThemeId,
           path: req.path,
           error: err instanceof Error ? err.message : String(err)
         });

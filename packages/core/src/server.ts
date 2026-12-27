@@ -84,6 +84,7 @@ export async function startWebsiteServer(
     uploadsDir: resolvedUploadsDir,
     themesDir: resolvedThemesDir,
     publicDir: resolvedPublicDir,
+    devThemeLoader: options.devThemeLoader,
     siteConfig: config,
     adminDistDir: options.adminDistDir
   });
@@ -100,7 +101,7 @@ export async function startWebsiteServer(
       // No plugins directory yet; boot core cleanly
     }
 
-    if (config.theme) {
+    if (config.theme && !options.devThemeLoader) {
       try {
         await runtime.loadTheme(config.theme);
       } catch (err) {
@@ -139,7 +140,7 @@ export async function startWebsiteServer(
         uploadsDir: resolvedUploadsDir,
         themesDir: resolvedThemesDir,
         publicDir: resolvedPublicDir,
-        theme: runtime.loadedTheme?.id ?? null,
+        theme: options.devThemeLoader?.id ?? runtime.loadedTheme?.id ?? null,
         database: database
           ? { host: database.host, port: database.port, database: database.database }
           : null,

@@ -9,10 +9,9 @@ import {
   renderMarkdownToHtml,
   sanitizeHtml,
   stripHtmlToText,
-  renderContentBody,
-  validateMediaFile,
-  parseImageDimensions
+  renderContentBody
 } from "../src/admin/index.js";
+import { validateMediaFile, parseImageDimensions } from "../src/ulti/media.ulti.ts";
 
 describe("crypto and cookie helpers", () => {
   it("hashes and verifies passwords with scrypt$<saltHex>$<derivedHex>", async () => {
