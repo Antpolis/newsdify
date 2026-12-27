@@ -35,3 +35,17 @@ export {
   type ThemeManifest,
   type LoadedTheme
 } from "./loader.js";
+
+export {
+  UrlPatternRegistry,
+  createDefaultUrlPatternRegistry,
+  normalizePathname,
+  RESERVED_URL_PREFIXES,
+  type UrlPatternEntry,
+  type MatchedUrlPattern
+} from "./url-pattern-registry.js";
+
+export {
+  createResolveContextMiddleware,
+  type ResolveContextMiddlewareDeps
+} from "./middleware/resolve-context.middleware.js";
