@@ -49,3 +49,15 @@ export {
   createResolveContextMiddleware,
   type ResolveContextMiddlewareDeps
 } from "./middleware/resolve-context.middleware.js";
+
+export { createRedirectMiddleware } from "./middleware/redirect.middleware.js";
+
+export {
+  createPrivateRouteGuardMiddleware,
+  type PrivateRouteGuardDeps
+} from "./middleware/private-route-guard.middleware.js";
+
+export {
+  createPluginPublicMiddlewareRunner,
+  type RegisteredPluginPublicMiddleware
+} from "./middleware/plugin-public-middleware.js";
