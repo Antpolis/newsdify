@@ -4,8 +4,8 @@ import vue from "@vitejs/plugin-vue";
 import { build as viteBuild, type Plugin } from "vite";
 import { scanPluginSource } from "./scanner.js";
 
-const VIRTUAL_ENTRY_ID = "virtual:newsdify-theme-entry";
-const RESOLVED_VIRTUAL_ENTRY_ID = "\0" + VIRTUAL_ENTRY_ID;
+export const VIRTUAL_THEME_ENTRY_ID = "virtual:newsdify-theme-entry";
+const RESOLVED_VIRTUAL_ENTRY_ID = "\0" + VIRTUAL_THEME_ENTRY_ID;
 
 export interface ThemeManifest {
   id: string;
@@ -57,7 +57,7 @@ function toPosixPath(filePath: string): string {
   return filePath.split(path.sep).join("/");
 }
 
-function createVirtualThemeEntryPlugin(
+export function createVirtualThemeEntryPlugin(
   layoutPath: string | null,
   setupPath: string | null,
   templates: Array<{ name: string; filePath: string }>
@@ -95,7 +95,7 @@ function createVirtualThemeEntryPlugin(
     name: "newsdify-virtual-theme-entry",
     enforce: "pre",
     resolveId(id) {
-      if (id === VIRTUAL_ENTRY_ID || id.endsWith("/" + VIRTUAL_ENTRY_ID)) {
+      if (id === VIRTUAL_THEME_ENTRY_ID || id.endsWith("/" + VIRTUAL_THEME_ENTRY_ID)) {
         return RESOLVED_VIRTUAL_ENTRY_ID;
       }
       return null;
@@ -107,6 +107,44 @@ function createVirtualThemeEntryPlugin(
       return null;
     }
   };
+}
+
+export interface ThemeEntryInputs {
+  layoutPath: string | null;
+  setupPath: string | null;
+  templates: Array<{ name: string; filePath: string }>;
+}
+
+export async function resolveThemeEntryInputs(
+  themeDir: string
+): Promise<ThemeEntryInputs> {
+  const resolvedThemeDir = path.resolve(themeDir);
+  const indexTemplatePath = path.join(resolvedThemeDir, "index.vue");
+  if (!(await fileExists(indexTemplatePath))) {
+    throw new Error(`Missing required index.vue in ${resolvedThemeDir}`);
+  }
+
+  const themeEntries = await readdir(resolvedThemeDir, { withFileTypes: true });
+  const templates = themeEntries
+    .filter(
+      (entry) =>
+        entry.isFile() &&
+        entry.name.endsWith(".vue") &&
+        entry.name !== "Layout.vue"
+    )
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((entry) => ({
+      name: entry.name.slice(0, -4),
+      filePath: path.join(resolvedThemeDir, entry.name)
+    }));
+
+  const layoutCandidate = path.join(resolvedThemeDir, "Layout.vue");
+  const layoutPath = (await fileExists(layoutCandidate)) ? layoutCandidate : null;
+
+  const setupCandidate = path.join(resolvedThemeDir, "theme.ts");
+  const setupPath = (await fileExists(setupCandidate)) ? setupCandidate : null;
+
+  return { layoutPath, setupPath, templates };
 }
 
 export async function buildAndScanTheme(
@@ -133,30 +171,7 @@ export async function buildAndScanTheme(
   }
   const manifest = validateManifest(parsedManifest, manifestPath);
 
-  const indexTemplatePath = path.join(resolvedThemeDir, "index.vue");
-  if (!(await fileExists(indexTemplatePath))) {
-    throw new Error(`Missing required index.vue in ${resolvedThemeDir}`);
-  }
-
-  const themeEntries = await readdir(resolvedThemeDir, { withFileTypes: true });
-  const templates = themeEntries
-    .filter(
-      (entry) =>
-        entry.isFile() &&
-        entry.name.endsWith(".vue") &&
-        entry.name !== "Layout.vue"
-    )
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((entry) => ({
-      name: entry.name.slice(0, -4),
-      filePath: path.join(resolvedThemeDir, entry.name)
-    }));
-
-  const layoutCandidate = path.join(resolvedThemeDir, "Layout.vue");
-  const layoutPath = (await fileExists(layoutCandidate)) ? layoutCandidate : null;
-
-  const setupCandidate = path.join(resolvedThemeDir, "theme.ts");
-  const setupPath = (await fileExists(setupCandidate)) ? setupCandidate : null;
+  const { layoutPath, setupPath, templates } = await resolveThemeEntryInputs(resolvedThemeDir);
 
   const distDir = path.join(resolvedThemeDir, "dist");
 
@@ -173,7 +188,7 @@ export async function buildAndScanTheme(
     build: {
       outDir: distDir,
       emptyOutDir: true,
-      ssr: VIRTUAL_ENTRY_ID,
+      ssr: VIRTUAL_THEME_ENTRY_ID,
       ssrEmitAssets: true,
       cssCodeSplit: false,
       rollupOptions: {

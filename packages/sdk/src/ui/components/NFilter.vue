@@ -1,11 +1,15 @@
-<script setup lang="ts">
-import { computed, inject, type InjectionKey } from "vue";
-
-defineOptions({ name: "NFilter" });
+<script lang="ts">
+import type { InjectionKey } from "vue";
 
 export type FilterRunner = (name: string, value: unknown) => unknown;
 
 export const NEWSDIFY_FILTER_RUNNER: InjectionKey<FilterRunner> = Symbol("NEWSDIFY_FILTER_RUNNER");
+</script>
+
+<script setup lang="ts">
+import { computed, inject } from "vue";
+
+defineOptions({ name: "NFilter" });
 
 const props = defineProps<{
   name: string;

@@ -19,7 +19,7 @@ import type {
 } from "./interfaces/index.js";
 import { InMemoryDataStore, PermissionError, type PluginDataStore } from "./data.js";
 import type { DatabaseConnection } from "./db/client.js";
-import type { SiteConfig } from "./interfaces/index.js";
+import type { DevThemeLoader, SiteConfig } from "./interfaces/index.js";
 import {
   createPluginPublicMiddlewareRunner,
   createPrivateRouteGuardMiddleware,
@@ -73,6 +73,7 @@ export interface WebsiteRuntimeOptions {
   uploadsDir?: string;
   themesDir?: string;
   publicDir?: string;
+  devThemeLoader?: DevThemeLoader;
   siteConfig?: SiteConfig;
   adminDistDir?: string;
   uiComponents?: Record<string, Component>;
@@ -491,7 +492,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         next();
         return;
       }
-      if (!db || !loadedTheme) {
+      if (!db || (!loadedTheme && !options?.devThemeLoader)) {
         next();
         return;
       }

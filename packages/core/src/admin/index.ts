@@ -37,14 +37,6 @@ export {
 } from "./content-format.js";
 
 export {
-  parseImageDimensions,
-  validateMediaFile,
-  type AllowedMediaMimeType,
-  type ImageDimensions,
-  type MediaValidationResult
-} from "./media-utils.js";
-
-export {
   SESSION_COOKIE_NAME,
   SESSION_TTL_MS,
   DEFAULT_BOOTSTRAP_EMAIL,
@@ -63,18 +55,6 @@ export {
   type BootstrapAdminOptions,
   type LoginRateLimiterOptions
 } from "./auth.js";
-
-export {
-  MAX_MEDIA_UPLOAD_BYTES,
-  MediaError,
-  generateUploadRelativePath,
-  resolveSafeUploadPath,
-  validateUploadInput,
-  MediaRepository,
-  type ValidatedUpload,
-  type MediaDto,
-  type MediaServiceDeps
-} from "../repo/media.repo.ts";
 
 export {
   TermService,

@@ -18,7 +18,7 @@ import {
   validateMediaFile,
   type AllowedMediaMimeType,
   type ImageDimensions
-} from "../admin/media-utils.js";
+} from "../ulti/media.ulti.ts";
 
 export const MAX_MEDIA_UPLOAD_BYTES = 10 * 1024 * 1024;
 
@@ -56,6 +56,13 @@ export interface MediaServiceDeps {
   uploadsDir: string;
   emitEvent?: <T = unknown>(event: string, payload: T) => Promise<void>;
   applyFilters?: <T = unknown>(hook: string, initialValue: T) => Promise<T>;
+}
+
+export function generateUploadRelativePath(extension: string, now = new Date()): string {
+  const year = String(now.getUTCFullYear());
+  const month = String(now.getUTCMonth() + 1).padStart(2, "0");
+  const safeExt = extension.replace(/[^a-z0-9]/gi, "").toLowerCase();
+  return `${year}/${month}/${randomUUID()}.${safeExt}`;
 }
 
 export function resolveSafeUploadPath(uploadsDir: string, relativePath: string): string {
@@ -170,10 +177,7 @@ export class MediaRepository extends BaseRepository<MediaDto> {
   }
 
   private generateUploadRelativePath(extension: string, now = new Date()): string {
-    const year = String(now.getUTCFullYear());
-    const month = String(now.getUTCMonth() + 1).padStart(2, "0");
-    const safeExt = extension.replace(/[^a-z0-9]/gi, "").toLowerCase();
-    return `${year}/${month}/${randomUUID()}.${safeExt}`;
+    return generateUploadRelativePath(extension, now);
   }
 
   private async getUploadsDir(): Promise<string> {
