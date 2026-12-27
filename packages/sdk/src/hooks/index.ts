@@ -16,7 +16,7 @@ export type FilterHook<TInput = unknown, TOutput = TInput> = BaseHook<TInput, TO
 export type EventCallback<T = unknown> = (payload: T) => void | Promise<void>;
 export type FilterCallback<T = unknown> = (value: T) => T | Promise<T>;
 
-export function resolveUserSourceId(sourceId = "user"): string {
+export function ResolveUserSourceId(sourceId = "user"): string {
   if (sourceId === "core") {
     throw new Error('Userspace hooks cannot use reserved sourceId "core".');
   }
@@ -25,61 +25,61 @@ export function resolveUserSourceId(sourceId = "user"): string {
 
 import type { BaseContext } from "../context/base.context.ts";
 
-export function registerEvent<T = unknown>(
+export function RegisterEvent<T = unknown>(
   ctx: Pick<BaseContext, "events">,
   event: string,
   handler: EventCallback<T>,
   sourceId = "user"
 ): void {
-  resolveUserSourceId(sourceId);
+  ResolveUserSourceId(sourceId);
   ctx.events.on(event, handler);
 }
 
-export function listEvents(
+export function ListEvents(
   ctx: Pick<BaseContext, "events">,
   event?: string
 ): Array<{ sourceId: string; order: number }> {
   return ctx.events.list?.(event) ?? [];
 }
 
-export function removeEvent<T = unknown>(
+export function RemoveEvent<T = unknown>(
   ctx: Pick<BaseContext, "events">,
   event: string,
   handler: EventCallback<T>,
   sourceId = "user"
 ): boolean {
-  resolveUserSourceId(sourceId);
+  ResolveUserSourceId(sourceId);
   return ctx.events.remove?.(event, handler, sourceId) ?? false;
 }
 
-export function registerFilter<T = unknown>(
+export function RegisterFilter<T = unknown>(
   ctx: Pick<BaseContext, "filters">,
   hook: string,
   handler: FilterCallback<T>,
   sourceId = "user"
 ): void {
-  resolveUserSourceId(sourceId);
+  ResolveUserSourceId(sourceId);
   ctx.filters.register(hook, handler);
 }
 
-export function listFilters(
+export function ListFilters(
   ctx: Pick<BaseContext, "filters">,
   hook?: string
 ): Array<{ sourceId: string; order: number }> {
   return ctx.filters.list?.(hook) ?? [];
 }
 
-export function removeFilter<T = unknown>(
+export function RemoveFilter<T = unknown>(
   ctx: Pick<BaseContext, "filters">,
   hook: string,
   handler: FilterCallback<T>,
   sourceId = "user"
 ): boolean {
-  resolveUserSourceId(sourceId);
+  ResolveUserSourceId(sourceId);
   return ctx.filters.remove?.(hook, handler, sourceId) ?? false;
 }
 
-export function emitEvent<T = unknown>(
+export function EmitEvent<T = unknown>(
   ctx: Pick<BaseContext, "events">,
   event: string,
   payload: T
@@ -87,7 +87,7 @@ export function emitEvent<T = unknown>(
   return ctx.events.emit(event, payload);
 }
 
-export function applyFilter<T = unknown>(
+export function ApplyFilter<T = unknown>(
   ctx: Pick<BaseContext, "filters">,
   hook: string,
   initialValue: T

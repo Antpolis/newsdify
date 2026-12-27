@@ -1,17 +1,10 @@
-import { inject, type InjectionKey } from "vue";
+import { inject } from "vue";
+import { NEWSDIFY_HEAD_COLLECTOR, type HeadTagPosition } from "./types.ts";
 
-export type HeadTagPosition = "beforeHead" | "afterHead" | "beforeBody" | "afterBody";
+export { NEWSDIFY_HEAD_COLLECTOR };
+export type { HeadCollector, HeadTag, HeadTagPosition } from "./types.ts";
 
-export interface HeadCollector {
-  push(position: HeadTagPosition, html: string[]): void;
-  get(position: HeadTagPosition): string[];
-}
-
-export const NEWSDIFY_HEAD_COLLECTOR: InjectionKey<HeadCollector> = Symbol(
-  "NEWSDIFY_HEAD_COLLECTOR"
-);
-
-function registerAt(position: HeadTagPosition, html: string[]): void {
+function RegisterAt(position: HeadTagPosition, html: string[]): void {
   const collector = inject(NEWSDIFY_HEAD_COLLECTOR, undefined);
   if (collector) {
     collector.push(position, html);
@@ -19,21 +12,21 @@ function registerAt(position: HeadTagPosition, html: string[]): void {
 }
 
 /** Inserts raw HTML strings at the start of `<head>`, before core meta, title, and theme CSS. */
-export function useBeforeHead(html: string[]): void {
-  registerAt("beforeHead", html);
+export function UseBeforeHead(html: string[]): void {
+  RegisterAt("beforeHead", html);
 }
 
 /** Inserts raw HTML strings at the end of `<head>`, after core meta, title, and theme CSS. */
-export function useAfterHead(html: string[]): void {
-  registerAt("afterHead", html);
+export function UseAfterHead(html: string[]): void {
+  RegisterAt("afterHead", html);
 }
 
 /** Inserts raw HTML strings immediately after the opening `<body>` tag. */
-export function useBeforeBody(html: string[]): void {
-  registerAt("beforeBody", html);
+export function UseBeforeBody(html: string[]): void {
+  RegisterAt("beforeBody", html);
 }
 
 /** Inserts raw HTML strings immediately before the closing `</body>` tag. */
-export function useAfterBody(html: string[]): void {
-  registerAt("afterBody", html);
+export function UseAfterBody(html: string[]): void {
+  RegisterAt("afterBody", html);
 }

@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { PublicBreadcrumbItem } from "../types";
+import type { UiBreadcrumbItem } from "../types";
 import NLink from "./NLink.vue";
 
 defineOptions({ name: "NBreadcrumb" });
 
 defineProps<{
-  items: PublicBreadcrumbItem[];
+  items: UiBreadcrumbItem[];
 }>();
 </script>
 

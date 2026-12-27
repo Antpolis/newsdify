@@ -1,10 +1,18 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { BuildBreadcrumbs, IsContentContext, UseSeoMeta, UseUiContext } from "@newsdify/sdk/ui";
+
+const ctx = UseUiContext();
+UseSeoMeta();
+
+const page = computed(() => (IsContentContext(ctx) ? ctx.data : null));
+const breadcrumbs = computed(() => BuildBreadcrumbs(ctx));
+</script>
+
 <template>
-  <article class="nd-page">
+  <article v-if="page" class="nd-page">
     <NBreadcrumb
-      :items="[
-        { label: 'Home', to: '/' },
-        { label: page.title }
-      ]"
+      :items="breadcrumbs"
       class="nd-breadcrumb"
     />
 

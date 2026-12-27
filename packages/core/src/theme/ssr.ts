@@ -1,13 +1,88 @@
-import { createSSRApp, h, type Component } from "vue";
+import { createSSRApp, h, type Component, type InjectionKey } from "vue";
 import { renderToString } from "vue/server-renderer";
 import {
   NEWSDIFY_HEAD_COLLECTOR,
-  NEWSDIFY_PAGE_CONTEXT,
-  NEWSDIFY_UI_COMPONENTS,
+  NEWSDIFY_UI_CONTEXT,
   type HeadCollector,
   type HeadTagPosition,
-  type PublicPageContext
-} from "@newsdify/sdk/ui";
+  type UiContext
+} from "../interfaces/index.js";
+import { matchTemplateName, type TemplateHierarchyFilter } from "./hierarchy.js";
+
+export interface PublicSite {
+  name: string;
+  domain?: string;
+  description?: string;
+}
+
+export interface PublicMedia {
+  url: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface PublicTermSummary {
+  id?: string;
+  name: string;
+  slug: string;
+  taxonomy?: string;
+  description?: string;
+  cover?: PublicMedia | null;
+}
+
+export interface PublicArticleSummary {
+  id?: string;
+  title: string;
+  slug: string;
+  excerpt?: string;
+  publishedAt?: string | Date | null;
+  cover?: PublicMedia | null;
+  categories?: PublicTermSummary[];
+  primaryCategory?: PublicTermSummary | null;
+}
+
+export interface PublicArticleDetail extends PublicArticleSummary {
+  body: string;
+  tags?: PublicTermSummary[];
+}
+
+export interface PublicPageDetail {
+  id?: string;
+  title: string;
+  slug: string;
+  body: string;
+  excerpt?: string;
+  cover?: PublicMedia | null;
+}
+
+export interface PublicPagination {
+  page: number;
+  perPage: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface PublicRouteInfo {
+  kind: "home" | "category" | "article" | "page" | "not_found";
+  pathname: string;
+  slug?: string;
+  page?: number;
+}
+
+export interface PublicPageContext {
+  site: PublicSite;
+  route: PublicRouteInfo;
+  article?: PublicArticleDetail | null;
+  page?: PublicPageDetail | null;
+  articles?: PublicArticleSummary[];
+  category?: PublicTermSummary | null;
+  categories?: PublicTermSummary[];
+  pagination?: PublicPagination | null;
+}
+
+export const NEWSDIFY_PAGE_CONTEXT: InjectionKey<PublicPageContext> =
+  Symbol.for("newsdify.page_context");
 
 export interface CompiledThemeModule {
   layout?: Component;
@@ -33,6 +108,7 @@ export interface RenderThemePageOptions {
   statusCode?: number;
   seo?: ThemeSeoMetadata;
   cssHref?: string;
+  uiComponents?: Record<string, Component>;
 }
 
 export interface RenderThemePageResult {
@@ -228,8 +304,10 @@ export async function renderThemePage(
     // Fresh per-request Vue SSR app (never share a singleton across requests)
     const app = createSSRApp(rootComponent);
 
-    for (const [name, component] of Object.entries(NEWSDIFY_UI_COMPONENTS)) {
-      app.component(name, component);
+    if (options.uiComponents) {
+      for (const [name, component] of Object.entries(options.uiComponents)) {
+        app.component(name, component);
+      }
     }
 
     // Fresh per-request collector for useBeforeHead / useAfterHead / useBeforeBody / useAfterBody
@@ -289,6 +367,134 @@ export async function renderThemePage(
 
     return {
       statusCode,
+      html,
+      templateName
+    };
+  } catch (error) {
+    return {
+      statusCode: 500,
+      html: buildSafe500Html(siteName),
+      templateName,
+      error
+    };
+  }
+}
+
+export interface ResolveTemplateOptions {
+  theme: CompiledThemeModule;
+  themeId: string;
+  cssHref?: string;
+  uiComponents?: Record<string, Component>;
+  applyHierarchyFilter?: TemplateHierarchyFilter;
+}
+
+/**
+ * Resolves and renders a `UiContext` using the matched theme template (wrapped in
+ * `Layout.vue` if present), providing `NEWSDIFY_UI_CONTEXT` and `NEWSDIFY_HEAD_COLLECTOR`.
+ * Returns safe 404 HTML when `404.vue` is absent, and safe 500 HTML on render errors.
+ */
+export async function resolveTemplate(
+  ctx: UiContext,
+  options: ResolveTemplateOptions
+): Promise<RenderThemePageResult> {
+  const { theme, themeId } = options;
+  const siteName = ctx.site?.name ?? "Newsdify";
+  const cssHref =
+    options.cssHref ?? `/themes/${encodeURIComponent(themeId)}/theme.css`;
+
+  const templateName = matchTemplateName(
+    theme.templates,
+    ctx,
+    options.applyHierarchyFilter
+  );
+  const template = templateName ? theme.templates[templateName] : undefined;
+
+  if (!template) {
+    if (ctx.kind === "not_found") {
+      return {
+        statusCode: ctx.statusCode ?? 404,
+        html: buildDefault404Html(siteName),
+        templateName: null
+      };
+    }
+    return {
+      statusCode: 500,
+      html: buildSafe500Html(siteName),
+      templateName: null
+    };
+  }
+
+  try {
+    const rootComponent: Component = {
+      name: "NewsdifyThemeRoot",
+      render() {
+        const templateVNode = h(template, { ...ctx });
+        if (theme.layout) {
+          return h(
+            theme.layout,
+            { ...ctx },
+            { default: () => templateVNode }
+          );
+        }
+        return templateVNode;
+      }
+    };
+
+    const app = createSSRApp(rootComponent);
+
+    if (options.uiComponents) {
+      for (const [name, component] of Object.entries(options.uiComponents)) {
+        app.component(name, component);
+      }
+    }
+
+    const buckets: Record<HeadTagPosition, string[]> = {
+      beforeHead: [],
+      afterHead: [],
+      beforeBody: [],
+      afterBody: []
+    };
+    const headCollector: HeadCollector = {
+      push(position, html) {
+        buckets[position].push(...html);
+      },
+      get(position) {
+        return buckets[position];
+      }
+    };
+
+    app.provide(NEWSDIFY_UI_CONTEXT, ctx);
+    app.provide(NEWSDIFY_HEAD_COLLECTOR, headCollector);
+
+    Object.assign(app.config.globalProperties, {
+      site: ctx.site,
+      seo: ctx.seo,
+      data: ctx.data,
+      categories: ctx.categories ?? [],
+      ...(ctx.kind === "content" || ctx.kind === "term"
+        ? { items: ctx.items ?? [], pagination: ctx.pagination ?? null }
+        : {})
+    });
+
+    const bodyHtml = await renderToString(app);
+    const title = ctx.seo?.title ?? siteName;
+    const description = ctx.seo?.description ?? ctx.site?.description;
+
+    const html = buildHtmlShell({
+      bodyHtml,
+      title,
+      description,
+      ogTitle: ctx.seo?.ogTitle ?? title,
+      ogDescription: ctx.seo?.ogDescription ?? description,
+      ogImage: ctx.seo?.ogImage,
+      ogUrl: ctx.seo?.canonicalUrl ?? ctx.canonicalUrl,
+      ogType: ctx.seo?.ogType,
+      cssHref,
+      headCollector
+    });
+
+    return {
+      statusCode: ctx.statusCode ?? (ctx.kind === "not_found" ? 404 : 200),
       html,
       templateName
     };

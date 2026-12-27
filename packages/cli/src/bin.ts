@@ -6,6 +6,7 @@ import {
   runMigrations,
   startWebsiteServer
 } from "@newsdify/core";
+import { NEWSDIFY_UI_COMPONENTS } from "@newsdify/sdk/ui";
 import { buildAndScanPlugin } from "./plugin-build.js";
 import { buildAndScanTheme } from "./theme-build.js";
 import { createThemeDevLoader } from "./theme-dev.js";
@@ -98,7 +99,8 @@ if (command === "start" || command === "dev") {
         }
       : undefined,
     port,
-    logger: true
+    logger: true,
+    uiComponents: NEWSDIFY_UI_COMPONENTS
   });
 
   if (themeDevLoader) {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import { sanitizeUrl } from "../utils";
+import { SanitizeUrl } from "../utils";
 
 defineOptions({ name: "NLink" });
 
@@ -14,7 +14,7 @@ const props = withDefaults(
   }
 );
 
-const safeHref = computed(() => sanitizeUrl(props.to));
+const safeHref = computed(() => SanitizeUrl(props.to));
 const isExternal = computed(
   () => props.external || /^https?:\/\//i.test(safeHref.value)
 );

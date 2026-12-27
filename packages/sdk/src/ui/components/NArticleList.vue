@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { PublicArticleSummary } from "../types";
+import type { ContentDto } from "../types";
+import { GetCoverMedia } from "../helpers";
 import NLink from "./NLink.vue";
 import NImage from "./NImage.vue";
 import NDate from "./NDate.vue";
@@ -7,7 +8,7 @@ import NDate from "./NDate.vue";
 defineOptions({ name: "NArticleList" });
 
 defineProps<{
-  articles: PublicArticleSummary[];
+  articles: ContentDto[];
 }>();
 </script>
 
@@ -19,8 +20,15 @@ defineProps<{
       class="n-article-list__item"
     >
       <slot name="item" :article="article">
-        <NLink v-if="article.cover" :to="`/article/${article.slug}`" class="n-article-list__cover">
-          <NImage :media="article.cover" :alt="article.cover.alt || article.title" />
+        <NLink
+          v-if="GetCoverMedia(article)"
+          :to="`/article/${article.slug}`"
+          class="n-article-list__cover"
+        >
+          <NImage
+            :media="GetCoverMedia(article)"
+            :alt="GetCoverMedia(article)?.alt || article.title"
+          />
         </NLink>
         <div class="n-article-list__body">
           <h2 class="n-article-list__title">

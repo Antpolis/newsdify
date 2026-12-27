@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { computed } from "vue";
-import type { PublicMedia } from "../types";
+import type { MediaDto } from "../types";
 
 defineOptions({ name: "NImage" });
 
 const props = withDefaults(
   defineProps<{
     src?: string;
-    media?: PublicMedia | null;
+    media?: MediaDto | null;
     alt?: string;
     width?: number;
     height?: number;
@@ -25,8 +25,8 @@ const props = withDefaults(
 
 const resolvedSrc = computed(() => props.media?.url || props.src || "");
 const resolvedAlt = computed(() => props.alt ?? props.media?.alt ?? "");
-const resolvedWidth = computed(() => props.width ?? props.media?.width);
-const resolvedHeight = computed(() => props.height ?? props.media?.height);
+const resolvedWidth = computed(() => props.width ?? props.media?.width ?? undefined);
+const resolvedHeight = computed(() => props.height ?? props.media?.height ?? undefined);
 </script>
 
 <template>

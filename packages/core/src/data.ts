@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import type { DataRecord, ScopedDataStore } from "@newsdify/sdk";
+import type { DataRecord, ScopedDataStore } from "./interfaces/index.js";
 import { plugin_records, type schema } from "./db/schema/index.ts";
 
 export class PermissionError extends Error {

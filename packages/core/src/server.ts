@@ -86,7 +86,8 @@ export async function startWebsiteServer(
     publicDir: resolvedPublicDir,
     devThemeLoader: options.devThemeLoader,
     siteConfig: config,
-    adminDistDir: options.adminDistDir
+    adminDistDir: options.adminDistDir,
+    uiComponents: options.uiComponents
   });
 
   try {

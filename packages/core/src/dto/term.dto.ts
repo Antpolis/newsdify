@@ -1,3 +1,5 @@
+import type { MediaDto } from "./media.dto.ts";
+
 export interface TermDto {
   id?: string;
   taxonomy: string;
@@ -6,6 +8,7 @@ export interface TermDto {
   description: string;
   parentId: string | null;
   coverMediaId: string | null;
+  cover?: MediaDto | null;
   createdAt: Date;
   updatedAt: Date;
 }
