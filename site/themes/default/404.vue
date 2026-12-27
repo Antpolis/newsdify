@@ -1,3 +1,9 @@
+<script setup lang="ts">
+import { UseSeoMeta } from "@newsdify/sdk/ui";
+
+UseSeoMeta();
+</script>
+
 <template>
   <section class="nd-not-found">
     <p class="nd-not-found-code">404</p>

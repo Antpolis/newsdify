@@ -1,16 +1,29 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import {
+  BuildBreadcrumbs,
+  GetCoverMedia,
+  GetPrimaryTerm,
+  IsContentContext,
+  UseSeoMeta,
+  UseUiContext
+} from "@newsdify/sdk/ui";
+
+const ctx = UseUiContext();
+UseSeoMeta();
+
+const article = computed(() => (IsContentContext(ctx) ? ctx.data : null));
+const coverMedia = computed(() => (article.value ? GetCoverMedia(article.value) : null));
+const primaryCategory = computed(() =>
+  article.value ? GetPrimaryTerm(article.value, "category") : null
+);
+const breadcrumbs = computed(() => BuildBreadcrumbs(ctx));
+</script>
+
 <template>
-  <article class="nd-article">
+  <article v-if="article" class="nd-article">
     <NBreadcrumb
-      :items="article.primaryCategory
-        ? [
-            { label: 'Home', to: '/' },
-            { label: article.primaryCategory.name, to: '/category/' + article.primaryCategory.slug },
-            { label: article.title }
-          ]
-        : [
-            { label: 'Home', to: '/' },
-            { label: article.title }
-          ]"
+      :items="breadcrumbs"
       class="nd-breadcrumb"
     />
 
@@ -19,18 +32,18 @@
       <div class="nd-article-meta">
         <NDate v-if="article.publishedAt" :date="article.publishedAt" format="long" />
         <NLink
-          v-if="article.primaryCategory"
-          :to="'/category/' + article.primaryCategory.slug"
+          v-if="primaryCategory"
+          :to="'/category/' + primaryCategory.slug"
           class="nd-article-cat"
         >
-          {{ article.primaryCategory.name }}
+          {{ primaryCategory.name }}
         </NLink>
       </div>
       <p v-if="article.excerpt" class="nd-article-excerpt">{{ article.excerpt }}</p>
     </header>
 
-    <figure v-if="article.coverMedia" class="nd-article-cover">
-      <NImage :media="article.coverMedia" :alt="article.coverMedia.alt || article.title" />
+    <figure v-if="coverMedia" class="nd-article-cover">
+      <NImage :media="coverMedia" :alt="coverMedia.altText || article.title" />
     </figure>
 
     <NRichContent :html="article.body" class="nd-article-body" />

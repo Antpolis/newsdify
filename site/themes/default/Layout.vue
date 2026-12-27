@@ -1,14 +1,16 @@
 <script setup lang="ts">
-import { useAfterHead, useBeforeBody } from "@newsdify/sdk/ui";
+import { UseAfterHead, UseBeforeBody, UseUiContext } from "@newsdify/sdk/ui";
+
+const ctx = UseUiContext();
 
 // Example: Google Tag Manager (replace GTM-XXXXXXX with your real container ID)
 const gtmId = "GTM-XXXXXXX";
 
-useAfterHead([
+UseAfterHead([
   `<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f); })(window,document,'script','dataLayer','${gtmId}');</script>`
 ]);
 
-useBeforeBody([
+UseBeforeBody([
   `<noscript><iframe src="https://www.googletagmanager.com/ns.html?id=${gtmId}" height="0" width="0" style="display:none;visibility:hidden"></iframe></noscript>`
 ]);
 </script>
@@ -17,10 +19,10 @@ useBeforeBody([
   <div class="nd-shell">
     <header class="nd-header">
       <div class="nd-container nd-header-inner">
-        <NLink to="/" class="nd-brand">{{ site.name }}</NLink>
+        <NLink to="/" class="nd-brand">{{ ctx.site.name }}</NLink>
         <nav aria-label="Primary navigation" class="nd-nav">
           <NLink to="/" class="nd-nav-link">Home</NLink>
-          <NCategoryList v-if="categories && categories.length" :categories="categories" class="nd-nav-cats" />
+          <NCategoryList v-if="ctx.categories && ctx.categories.length" :categories="ctx.categories" class="nd-nav-cats" />
         </nav>
       </div>
     </header>
@@ -31,7 +33,7 @@ useBeforeBody([
 
     <footer class="nd-footer">
       <div class="nd-container nd-footer-inner">
-        <p class="nd-footer-text">&copy; {{ site.name }} — Powered by Newsdify</p>
+        <p class="nd-footer-text">&copy; {{ ctx.site.name }} — Powered by Newsdify</p>
       </div>
     </footer>
   </div>
