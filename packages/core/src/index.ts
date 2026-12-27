@@ -10,7 +10,38 @@ export { captureAndStripSecrets } from "./secrets.js";
 export { startWebsiteServer } from "./server.js";
 export { TsedServer } from "./TsedServer.js";
 export { HealthController } from "./controllers/api/HealthController.js";
-export type { StartServerOptions, DatabaseConfig, SiteConfig } from "./interfaces/index.js";
+export {
+  NEWSDIFY_UI_CONTEXT,
+  NEWSDIFY_HEAD_COLLECTOR,
+  type StartServerOptions,
+  type DatabaseConfig,
+  type SiteConfig,
+  type EventCallback,
+  type FilterCallback,
+  type PluginLogger,
+  type BaseContext,
+  type RouteRequest,
+  type RouteHandler,
+  type DataRecord,
+  type ScopedDataStore,
+  type PluginContext,
+  type PluginPermissions,
+  type PluginManifest,
+  type PluginDefinition,
+  type UiSiteInfo,
+  type UiPagination,
+  type UiBreadcrumbItem,
+  type UiRedirectTarget,
+  type UiSeoMeta,
+  type BaseUiContext,
+  type ContentContext,
+  type TermContext,
+  type NotFoundContext,
+  type UiContext,
+  type HeadTagPosition,
+  type HeadTag,
+  type HeadCollector
+} from "./interfaces/index.js";
 export {
   schema,
   users,

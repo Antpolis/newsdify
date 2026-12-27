@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { defineComponent, h, inject, resolveComponent } from "vue";
-import { NEWSDIFY_PAGE_CONTEXT, type PublicPageContext } from "@newsdify/sdk/ui";
-import { renderThemePage, type CompiledThemeModule } from "../src/theme/ssr.js";
+import {
+  NEWSDIFY_PAGE_CONTEXT,
+  renderThemePage,
+  type CompiledThemeModule,
+  type PublicPageContext
+} from "../src/theme/ssr.js";
 
 function baseContext(overrides?: Partial<PublicPageContext>): PublicPageContext {
   return {
@@ -36,18 +40,27 @@ describe("renderThemePage", () => {
       templates: { article: ZeroScriptTemplate }
     };
 
+    const NLinkStub = defineComponent({
+      name: "NLink",
+      props: { to: { type: String, required: true } },
+      setup(props, { slots }) {
+        return () => h("a", { href: props.to, class: "n-link" }, slots.default?.());
+      }
+    });
+
     const result = await renderThemePage({
       theme,
       themeId: "default",
       templateName: "article",
-      pageContext: baseContext()
+      pageContext: baseContext(),
+      uiComponents: { NLink: NLinkStub }
     });
 
     assert.equal(result.statusCode, 200);
     assert.equal(result.templateName, "article");
     assert.match(result.html, /<h1>Hello SSR<\/h1>/);
     assert.match(result.html, /<span class="site">Newsdify<\/span>/);
-    assert.match(result.html, /<a href="\/" class="n-link"><!--\[-->Back home<!--\]--><\/a>/);
+    assert.match(result.html, /<a href="\/" class="n-link">Back home<\/a>/);
     assert.match(
       result.html,
       /<link rel="stylesheet" href="\/themes\/default\/theme\.css">/

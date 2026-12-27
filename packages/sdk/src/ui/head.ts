@@ -7,8 +7,8 @@ export interface HeadCollector {
   get(position: HeadTagPosition): string[];
 }
 
-export const NEWSDIFY_HEAD_COLLECTOR: InjectionKey<HeadCollector> = Symbol(
-  "NEWSDIFY_HEAD_COLLECTOR"
+export const NEWSDIFY_HEAD_COLLECTOR: InjectionKey<HeadCollector> = Symbol.for(
+  "newsdify.head_collector"
 );
 
 function registerAt(position: HeadTagPosition, html: string[]): void {

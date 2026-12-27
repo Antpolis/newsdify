@@ -60,9 +60,6 @@ importers:
 
   packages/core:
     dependencies:
-      '@newsdify/sdk':
-        specifier: workspace:*
-        version: link:../sdk
       '@tiptap/extension-image':
         specifier: ^3.35.3
         version: 3.35.3(@tiptap/core@3.35.3(@tiptap/pm@3.35.3))
@@ -157,6 +154,9 @@ importers:
 
   packages/sdk:
     devDependencies:
+      '@newsdify/core':
+        specifier: workspace:*
+        version: link:../core
       '@vitejs/plugin-vue':
         specifier: ^5.2.1
         version: 5.2.4(vite@8.4.6(@types/node@22.20.8)(esbuild@0.28.2)(tsx@4.23.16))(vue@3.5.48(typescript@5.9.3))
