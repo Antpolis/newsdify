@@ -1,11 +1,22 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { UseSeoMeta, UseUiContext } from "@newsdify/sdk/ui";
+
+const ctx = UseUiContext();
+UseSeoMeta();
+
+const articles = computed(() => ("items" in ctx && Array.isArray(ctx.items) ? ctx.items : []));
+const pagination = computed(() => ("pagination" in ctx ? ctx.pagination : undefined));
+</script>
+
 <template>
   <section class="nd-home">
     <header class="nd-hero">
-      <h1 class="nd-hero-title">{{ site.name }}</h1>
+      <h1 class="nd-hero-title">{{ ctx.site.name }}</h1>
       <p class="nd-hero-subtitle">Featured articles and recent publications.</p>
     </header>
 
-    <NArticleList v-if="articles && articles.length" :articles="articles" class="nd-feed" />
+    <NArticleList v-if="articles.length" :articles="articles" class="nd-feed" />
     <p v-else class="nd-empty">No articles published yet.</p>
 
     <NPagination

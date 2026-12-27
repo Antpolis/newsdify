@@ -1,26 +1,37 @@
+<script setup lang="ts">
+import { computed } from "vue";
+import { BuildBreadcrumbs, IsTermContext, UseSeoMeta, UseUiContext } from "@newsdify/sdk/ui";
+
+const ctx = UseUiContext();
+UseSeoMeta();
+
+const term = computed(() => (IsTermContext(ctx) ? ctx.data : null));
+const articles = computed(() => (IsTermContext(ctx) ? ctx.items : []));
+const pagination = computed(() => (IsTermContext(ctx) ? ctx.pagination : undefined));
+const breadcrumbs = computed(() => BuildBreadcrumbs(ctx));
+const basePath = computed(() => (term.value ? `/${term.value.taxonomy}/${term.value.slug}` : "/"));
+</script>
+
 <template>
-  <section class="nd-category">
+  <section v-if="term" class="nd-category">
     <NBreadcrumb
-      :items="[
-        { label: 'Home', to: '/' },
-        { label: category.name }
-      ]"
+      :items="breadcrumbs"
       class="nd-breadcrumb"
     />
 
     <header class="nd-category-header">
-      <h1 class="nd-category-title">{{ category.name }}</h1>
-      <p v-if="category.description" class="nd-category-desc">{{ category.description }}</p>
+      <h1 class="nd-category-title">{{ term.name }}</h1>
+      <p v-if="term.description" class="nd-category-desc">{{ term.description }}</p>
     </header>
 
-    <NArticleList v-if="articles && articles.length" :articles="articles" />
+    <NArticleList v-if="articles.length" :articles="articles" />
     <p v-else class="nd-empty">No articles in this category yet.</p>
 
     <NPagination
       v-if="pagination && pagination.totalPages > 1"
       :page="pagination.page"
       :total-pages="pagination.totalPages"
-      :base-path="'/category/' + category.slug"
+      :base-path="basePath"
       class="nd-pagination"
     />
   </section>
