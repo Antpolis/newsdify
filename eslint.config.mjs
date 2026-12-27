@@ -30,6 +30,109 @@ const newsdifyPlugin = {
           }
         };
       }
+    },
+    "sdk-is-boolean": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Require Is* functions/methods to return boolean/Promise<boolean>/type predicate and is*/Is* variables/properties to be boolean."
+        },
+        schema: []
+      },
+      create(context) {
+        function isBooleanTypeNode(typeNode) {
+          if (!typeNode) return false;
+          if (typeNode.type === "TSBooleanKeyword" || typeNode.type === "TSTypePredicate") {
+            return true;
+          }
+          if (
+            typeNode.type === "TSTypeReference" &&
+            typeNode.typeName?.type === "Identifier" &&
+            typeNode.typeName.name === "Promise" &&
+            typeNode.typeArguments?.params?.length === 1 &&
+            typeNode.typeArguments.params[0].type === "TSBooleanKeyword"
+          ) {
+            return true;
+          }
+          return false;
+        }
+
+        function isBooleanExpression(expr) {
+          if (!expr) return false;
+          if (expr.type === "Literal" && typeof expr.value === "boolean") return true;
+          if (expr.type === "UnaryExpression" && expr.operator === "!") return true;
+          if (
+            expr.type === "BinaryExpression" &&
+            ["===", "!==", "==", "!=", "<", "<=", ">", ">=", "in", "instanceof"].includes(
+              expr.operator
+            )
+          ) {
+            return true;
+          }
+          if (
+            expr.type === "CallExpression" &&
+            expr.callee?.type === "Identifier" &&
+            expr.callee.name === "Boolean"
+          ) {
+            return true;
+          }
+          return false;
+        }
+
+        function checkFunctionReturn(node, name) {
+          if (!name || !/^Is[A-Z]/.test(name)) return;
+          const returnType = node.returnType?.typeAnnotation;
+          if (!isBooleanTypeNode(returnType)) {
+            context.report({
+              node,
+              message: `Function or method "${name}" must declare an explicit boolean, Promise<boolean>, or type predicate return type.`
+            });
+          }
+        }
+
+        return {
+          FunctionDeclaration(node) {
+            if (node.id?.type === "Identifier") {
+              checkFunctionReturn(node, node.id.name);
+            }
+          },
+          MethodDefinition(node) {
+            if (node.key?.type === "Identifier") {
+              checkFunctionReturn(node.value, node.key.name);
+            }
+          },
+          VariableDeclarator(node) {
+            if (node.id?.type !== "Identifier" || !/^[Ii]s[A-Z]/.test(node.id.name)) return;
+            const typeAnn = node.id.typeAnnotation?.typeAnnotation;
+            if (typeAnn?.type === "TSBooleanKeyword") return;
+            if (!typeAnn && isBooleanExpression(node.init)) return;
+            context.report({
+              node,
+              message: `Variable "${node.id.name}" must be typed as boolean or initialized to a boolean expression.`
+            });
+          },
+          PropertyDefinition(node) {
+            if (node.key?.type !== "Identifier" || !/^[Ii]s[A-Z]/.test(node.key.name)) return;
+            const typeAnn = node.typeAnnotation?.typeAnnotation;
+            if (typeAnn?.type === "TSBooleanKeyword") return;
+            if (!typeAnn && isBooleanExpression(node.value)) return;
+            context.report({
+              node,
+              message: `Property "${node.key.name}" must be typed as boolean or initialized to a boolean expression.`
+            });
+          },
+          TSPropertySignature(node) {
+            if (node.key?.type !== "Identifier" || !/^[Ii]s[A-Z]/.test(node.key.name)) return;
+            const typeAnn = node.typeAnnotation?.typeAnnotation;
+            if (typeAnn?.type === "TSBooleanKeyword") return;
+            context.report({
+              node,
+              message: `Property "${node.key.name}" must be typed as boolean.`
+            });
+          }
+        };
+      }
     }
   }
 };
@@ -199,6 +302,24 @@ export default [
           ]
         }
       ]
+    }
+  },
+  {
+    files: ["packages/sdk/src/**/*.ts"],
+    rules: {
+      "@typescript-eslint/naming-convention": [
+        "error",
+        {
+          selector: ["function", "class", "classMethod"],
+          modifiers: ["exported"],
+          format: ["PascalCase"]
+        },
+        {
+          selector: "classMethod",
+          format: ["PascalCase"]
+        }
+      ],
+      "newsdify/sdk-is-boolean": "error"
     }
   },
   {

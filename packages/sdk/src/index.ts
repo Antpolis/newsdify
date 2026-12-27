@@ -21,6 +21,6 @@ export interface PluginDefinition {
   setup(ctx: PluginContext): void | Promise<void>;
 }
 
-export function definePlugin(definition: PluginDefinition): PluginDefinition {
+export function DefinePlugin(definition: PluginDefinition): PluginDefinition {
   return definition;
 }

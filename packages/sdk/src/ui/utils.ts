@@ -5,7 +5,7 @@ const BLOCKED_PROTOCOLS = ["javascript:", "data:", "vbscript:"];
  * Blocks javascript:, data:, and vbscript: URLs even with leading whitespace,
  * mixed casing, or embedded ASCII control characters.
  */
-export function sanitizeUrl(rawUrl: string): string {
+export function SanitizeUrl(rawUrl: string): string {
   const trimmed = rawUrl.trim();
   if (!trimmed) {
     return "#";

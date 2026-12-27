@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { PublicTermSummary } from "../types";
+import type { TermDto } from "../types";
 import NLink from "./NLink.vue";
 
 defineOptions({ name: "NCategoryList" });
 
 defineProps<{
-  categories: PublicTermSummary[];
+  categories: TermDto[];
 }>();
 </script>
 
