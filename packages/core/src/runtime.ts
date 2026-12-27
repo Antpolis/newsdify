@@ -21,14 +21,20 @@ import { InMemoryDataStore, PermissionError, type PluginDataStore } from "./data
 import type { DatabaseConnection } from "./db/client.js";
 import type { SiteConfig } from "./interfaces/index.js";
 import {
-  getTemplateCandidates,
+  createPluginPublicMiddlewareRunner,
+  createPrivateRouteGuardMiddleware,
+  createRedirectMiddleware,
+  createResolveContextMiddleware,
+  createResolveTemplateMiddleware,
   isValidThemeId,
   loadThemeFromDir,
-  renderThemePage,
-  resolveTemplate,
-  resolveUrl,
-  type LoadedTheme
+  type LoadedTheme,
+  type RegisteredPluginPublicMiddleware
 } from "./theme/index.js";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { contents, content_terms, redirects, terms } from "./db/schema.js";
+import type { ContentDto } from "./dto/content.dto.js";
+import type { TermDto } from "./dto/term.dto.js";
 import { TsedServer } from "./TsedServer.js";
 import { AuthController } from "./controllers/api/AuthController.js";
 import { ContentController } from "./controllers/api/ContentController.js";
@@ -122,6 +128,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
 
   const eventListeners = new Map<string, Array<{ pluginId: string; handler: EventCallback }>>();
   const filterHandlers = new Map<string, Array<{ pluginId: string; handler: FilterCallback }>>();
+  const publicMiddlewares: RegisteredPluginPublicMiddleware[] = [];
   const services = new Map<string, unknown>();
 
   let isReady = false;
@@ -245,6 +252,11 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
           registerPluginRoute(manifest.id, manifest.permissions?.routesPrefix, "get", routePath, handler),
         post: (routePath, handler) =>
           registerPluginRoute(manifest.id, manifest.permissions?.routesPrefix, "post", routePath, handler)
+      },
+      publicMiddlewares: {
+        use: (handler, order) => {
+          publicMiddlewares.push({ pluginId: manifest.id, handler, order });
+        }
       },
       services: {
         register: (name, service) => {
@@ -473,8 +485,8 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       );
     }
 
-    // ADR-003: Public SSR catch-all GET/HEAD route mounts strictly LAST
-    app.use(async (req, res, next) => {
+    // ADR-003: 5-stage public SSR middleware pipeline mounts strictly LAST for GET/HEAD
+    const publicOnly: express.RequestHandler = (req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") {
         next();
         return;
@@ -483,70 +495,162 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         next();
         return;
       }
+      next();
+    };
 
-      try {
-        const result = await resolveUrl(
-          db.db,
-          req.path,
-          req.query as Record<string, string | string[] | undefined>,
-          options?.siteConfig ?? {}
-        );
+    const resolveContextMiddleware = createResolveContextMiddleware({
+      site: () => ({
+        name: options?.siteConfig?.name ?? "Newsdify",
+        domain: options?.siteConfig?.domain
+      }),
+      findRedirect: async (fromPath) => {
+        if (!db) return null;
+        const [row] = await db.db
+          .select()
+          .from(redirects)
+          .where(eq(redirects.from_path, fromPath))
+          .limit(1);
+        if (!row) return null;
+        return { to: row.to_path, statusCode: row.status_code };
+      },
+      findContentByTypeAndSlug: async (type, slug) => {
+        if (!db) return null;
+        const [row] = await db.db
+          .select()
+          .from(contents)
+          .where(and(eq(contents.type, type), eq(contents.slug, slug)))
+          .limit(1);
+        return (row as unknown as ContentDto) ?? null;
+      },
+      listPublishedContent: async ({ page, perPage }) => {
+        if (!db) return { items: [], total: 0 };
+        const offset = (page - 1) * perPage;
+        const items = await db.db
+          .select()
+          .from(contents)
+          .where(eq(contents.status, "published"))
+          .orderBy(desc(contents.published_at))
+          .limit(perPage)
+          .offset(offset);
+        const [countRow] = await db.db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(contents)
+          .where(eq(contents.status, "published"));
+        return { items: items as unknown as ContentDto[], total: countRow?.count ?? 0 };
+      },
+      findTermByTaxonomyAndSlug: async (taxonomy, slug) => {
+        if (!db) return null;
+        const [row] = await db.db
+          .select()
+          .from(terms)
+          .where(and(eq(terms.taxonomy, taxonomy), eq(terms.slug, slug)))
+          .limit(1);
+        return (row as unknown as TermDto) ?? null;
+      },
+      listPublishedContentByTerm: async ({ termId, page, perPage }) => {
+        if (!db) return { items: [], total: 0 };
+        const offset = (page - 1) * perPage;
+        const rows = await db.db
+          .select({ content: contents })
+          .from(content_terms)
+          .innerJoin(contents, eq(content_terms.content_id, contents.id))
+          .where(and(eq(content_terms.term_id, termId), eq(contents.status, "published")))
+          .orderBy(desc(contents.published_at))
+          .limit(perPage)
+          .offset(offset);
+        const [countRow] = await db.db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(content_terms)
+          .innerJoin(contents, eq(content_terms.content_id, contents.id))
+          .where(and(eq(content_terms.term_id, termId), eq(contents.status, "published")));
+        return {
+          items: rows.map((r) => r.content) as unknown as ContentDto[],
+          total: countRow?.count ?? 0
+        };
+      },
+      listCategories: async () => {
+        if (!db) return [];
+        const rows = await db.db.select().from(terms).where(eq(terms.taxonomy, "category"));
+        return rows as unknown as TermDto[];
+      }
+    });
 
-        if (result.kind === "redirect") {
-          res.redirect(result.statusCode, result.toPath);
-          return;
-        }
-
-        const pageContext = await applyFilters("theme.page_context", result.pageContext);
-        const hierarchy = await applyFilters("theme.template_hierarchy", {
-          candidates: getTemplateCandidates(result.route),
-          route: result.route
+    const redirectMiddleware = createRedirectMiddleware();
+    const privateRouteGuardMiddleware = createPrivateRouteGuardMiddleware({ db: db?.db });
+    const pluginPublicMiddlewareRunner = createPluginPublicMiddlewareRunner(
+      () => publicMiddlewares,
+      (pluginId, err) => {
+        pluginErrors.push({
+          pluginId,
+          phase: "route",
+          target: "publicMiddleware",
+          error: err instanceof Error ? err : new Error(String(err))
         });
-        const templateName = resolveTemplate(
-          loadedTheme.module.templates,
-          result.route,
-          () => hierarchy
-        );
-
-        const rendered = await renderThemePage({
-          theme: loadedTheme.module,
-          themeId: loadedTheme.id,
-          templateName,
-          pageContext,
-          statusCode: result.statusCode
-        });
-
-        if (rendered.error) {
-          log("error", "Theme SSR render failed", {
-            themeId: loadedTheme.id,
-            templateName,
-            path: req.path,
-            error:
-              rendered.error instanceof Error ? rendered.error.message : String(rendered.error)
-          });
-        }
-
-        await emitEvent("theme.rendered", {
-          themeId: loadedTheme.id,
-          route: result.route,
-          templateName: rendered.templateName,
-          statusCode: rendered.statusCode
-        });
-
-        res.status(rendered.statusCode).type("html").send(rendered.html);
-      } catch (err) {
-        log("error", "Public SSR route error", {
-          themeId: loadedTheme.id,
-          path: req.path,
+        log("error", "Plugin public middleware error", {
+          pluginId,
           error: err instanceof Error ? err.message : String(err)
         });
-        res
-          .status(500)
-          .type("html")
-          .send(
-            "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>Error</title></head><body><main><h1>500 — Internal Server Error</h1><p>Something went wrong while rendering this page.</p></main></body></html>"
-          );
       }
+    );
+    const resolveTemplateMiddleware = createResolveTemplateMiddleware({
+      getThemeOptions: () =>
+        loadedTheme
+          ? {
+              theme: loadedTheme.module,
+              themeId: loadedTheme.id,
+              uiComponents: options?.uiComponents
+            }
+          : undefined,
+      emitEvent,
+      onError: (err, ctx) => {
+        log("error", "Theme SSR render failed", {
+          themeId: loadedTheme?.id,
+          path: ctx.requestUrl,
+          error: err instanceof Error ? err.message : String(err)
+        });
+      }
+    });
+
+    app.use((req, res, next) => {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        next();
+        return;
+      }
+      if (!db || !loadedTheme) {
+        next();
+        return;
+      }
+      publicOnly(req, res, (err) => {
+        if (err) {
+          next(err);
+          return;
+        }
+        resolveContextMiddleware(req, res, (err2) => {
+          if (err2) {
+            next(err2);
+            return;
+          }
+          redirectMiddleware(req, res, (err3) => {
+            if (err3) {
+              next(err3);
+              return;
+            }
+            privateRouteGuardMiddleware(req, res, (err4) => {
+              if (err4) {
+                next(err4);
+                return;
+              }
+              pluginPublicMiddlewareRunner(req, res, (err5) => {
+                if (err5) {
+                  next(err5);
+                  return;
+                }
+                resolveTemplateMiddleware(req, res, next);
+              });
+            });
+          });
+        });
+      });
     });
 
     platform = p;

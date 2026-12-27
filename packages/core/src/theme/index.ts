@@ -1,7 +1,7 @@
 export {
   matchPublicRoute,
   getTemplateCandidates,
-  resolveTemplate,
+  matchTemplateName,
   isSafeRedirectTarget,
   type ResolvedPublicRouteKind,
   type ResolvedPublicRoute,
@@ -11,11 +11,13 @@ export {
 
 export {
   renderThemePage,
+  resolveTemplate,
   escapeHtml,
   type CompiledThemeModule,
   type ThemeSeoMetadata,
   type RenderThemePageOptions,
-  type RenderThemePageResult
+  type RenderThemePageResult,
+  type ResolveTemplateOptions
 } from "./ssr.js";
 
 export {
@@ -61,3 +63,8 @@ export {
   createPluginPublicMiddlewareRunner,
   type RegisteredPluginPublicMiddleware
 } from "./middleware/plugin-public-middleware.js";
+
+export {
+  createResolveTemplateMiddleware,
+  type ResolveTemplateMiddlewareDeps
+} from "./middleware/resolve-template.middleware.js";
