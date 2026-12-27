@@ -8,6 +8,7 @@ import cookieParser from "cookie-parser";
 import express, { type Express } from "express";
 import { PlatformExpress } from "@tsed/platform-express";
 import { PlatformBuilder } from "@tsed/platform-http";
+import type { Component } from "vue";
 import type {
   EventCallback,
   FilterCallback,
@@ -15,7 +16,7 @@ import type {
   PluginDefinition,
   PluginManifest,
   RouteHandler
-} from "@newsdify/sdk";
+} from "./interfaces/index.js";
 import { InMemoryDataStore, PermissionError, type PluginDataStore } from "./data.js";
 import type { DatabaseConnection } from "./db/client.js";
 import type { SiteConfig } from "./interfaces/index.js";
@@ -68,6 +69,7 @@ export interface WebsiteRuntimeOptions {
   publicDir?: string;
   siteConfig?: SiteConfig;
   adminDistDir?: string;
+  uiComponents?: Record<string, Component>;
 }
 
 function resolveDefaultAdminDistDir(): string | undefined {

@@ -1,3 +1,5 @@
+import type { Component } from "vue";
+
 export interface SiteConfig {
   name?: string;
   domain?: string;
@@ -23,4 +25,5 @@ export interface StartServerOptions {
   port?: number;
   host?: string;
   logger?: boolean;
+  uiComponents?: Record<string, Component>;
 }

@@ -1,13 +1,85 @@
-import { createSSRApp, h, type Component } from "vue";
+import { createSSRApp, h, type Component, type InjectionKey } from "vue";
 import { renderToString } from "vue/server-renderer";
 import {
   NEWSDIFY_HEAD_COLLECTOR,
-  NEWSDIFY_PAGE_CONTEXT,
-  NEWSDIFY_UI_COMPONENTS,
   type HeadCollector,
-  type HeadTagPosition,
-  type PublicPageContext
-} from "@newsdify/sdk/ui";
+  type HeadTagPosition
+} from "../interfaces/index.js";
+
+export interface PublicSite {
+  name: string;
+  domain?: string;
+  description?: string;
+}
+
+export interface PublicMedia {
+  url: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+}
+
+export interface PublicTermSummary {
+  id?: string;
+  name: string;
+  slug: string;
+  taxonomy?: string;
+  description?: string;
+  cover?: PublicMedia | null;
+}
+
+export interface PublicArticleSummary {
+  id?: string;
+  title: string;
+  slug: string;
+  excerpt?: string;
+  publishedAt?: string | Date | null;
+  cover?: PublicMedia | null;
+  categories?: PublicTermSummary[];
+  primaryCategory?: PublicTermSummary | null;
+}
+
+export interface PublicArticleDetail extends PublicArticleSummary {
+  body: string;
+  tags?: PublicTermSummary[];
+}
+
+export interface PublicPageDetail {
+  id?: string;
+  title: string;
+  slug: string;
+  body: string;
+  excerpt?: string;
+  cover?: PublicMedia | null;
+}
+
+export interface PublicPagination {
+  page: number;
+  perPage: number;
+  total: number;
+  totalPages: number;
+}
+
+export interface PublicRouteInfo {
+  kind: "home" | "category" | "article" | "page" | "not_found";
+  pathname: string;
+  slug?: string;
+  page?: number;
+}
+
+export interface PublicPageContext {
+  site: PublicSite;
+  route: PublicRouteInfo;
+  article?: PublicArticleDetail | null;
+  page?: PublicPageDetail | null;
+  articles?: PublicArticleSummary[];
+  category?: PublicTermSummary | null;
+  categories?: PublicTermSummary[];
+  pagination?: PublicPagination | null;
+}
+
+export const NEWSDIFY_PAGE_CONTEXT: InjectionKey<PublicPageContext> =
+  Symbol.for("newsdify.page_context");
 
 export interface CompiledThemeModule {
   layout?: Component;
@@ -33,6 +105,7 @@ export interface RenderThemePageOptions {
   statusCode?: number;
   seo?: ThemeSeoMetadata;
   cssHref?: string;
+  uiComponents?: Record<string, Component>;
 }
 
 export interface RenderThemePageResult {
@@ -228,8 +301,10 @@ export async function renderThemePage(
     // Fresh per-request Vue SSR app (never share a singleton across requests)
     const app = createSSRApp(rootComponent);
 
-    for (const [name, component] of Object.entries(NEWSDIFY_UI_COMPONENTS)) {
-      app.component(name, component);
+    if (options.uiComponents) {
+      for (const [name, component] of Object.entries(options.uiComponents)) {
+        app.component(name, component);
+      }
     }
 
     // Fresh per-request collector for useBeforeHead / useAfterHead / useBeforeBody / useAfterBody
