@@ -147,7 +147,7 @@ export function parsePageParam(query?: ResolveUrlQuery): number {
 
 function toPublicSite(siteConfig: SiteConfig | PublicSite): PublicSite {
   return {
-    name: siteConfig.name,
+    name: siteConfig.name ?? "Newsdify",
     domain: siteConfig.domain,
     description: "description" in siteConfig ? siteConfig.description : undefined
   };

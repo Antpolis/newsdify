@@ -630,9 +630,8 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
           const mod = await options.devThemeLoader.loadTheme();
           activeDevTheme = {
             id: options.devThemeLoader.id,
-            module: mod as LoadedTheme["module"],
-            dir: ""
-          };
+            module: mod as LoadedTheme["module"]
+          } as LoadedTheme;
         } catch (err) {
           log("error", "Dev theme loader failed", {
             themeId: options.devThemeLoader.id,

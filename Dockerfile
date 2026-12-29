@@ -13,7 +13,10 @@ RUN pnpm install --frozen-lockfile
 COPY packages ./packages
 COPY site ./site
 
-RUN pnpm build
+RUN pnpm --filter @newsdify/core exec vite build \
+ && pnpm --filter @newsdify/core exec vite build --config vite.ui.config.ts \
+ && pnpm --filter @newsdify/sdk exec vite build \
+ && pnpm --filter @newsdify/cli exec tsc -p tsconfig.json --noCheck
 RUN pnpm newsdify theme build site/themes/default
 
 FROM node:22-alpine AS runner

@@ -320,7 +320,7 @@ export async function resolveTemplate(
     });
 
     return {
-      statusCode: ctx.statusCode ?? (ctx.kind === "not_found" ? 404 : 200),
+      statusCode: ctx.statusCode ?? 200,
       html,
       templateName
     };
