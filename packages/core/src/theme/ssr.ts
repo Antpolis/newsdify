@@ -1,4 +1,4 @@
-import { createSSRApp, h, type Component, type InjectionKey } from "vue";
+import { createSSRApp, h, type Component } from "vue";
 import { renderToString } from "vue/server-renderer";
 import {
   NEWSDIFY_HEAD_COLLECTOR,
@@ -8,81 +8,6 @@ import {
   type UiContext
 } from "../interfaces/index.js";
 import { matchTemplateName, type TemplateHierarchyFilter } from "./hierarchy.js";
-
-export interface PublicSite {
-  name: string;
-  domain?: string;
-  description?: string;
-}
-
-export interface PublicMedia {
-  url: string;
-  alt?: string;
-  width?: number;
-  height?: number;
-}
-
-export interface PublicTermSummary {
-  id?: string;
-  name: string;
-  slug: string;
-  taxonomy?: string;
-  description?: string;
-  cover?: PublicMedia | null;
-}
-
-export interface PublicArticleSummary {
-  id?: string;
-  title: string;
-  slug: string;
-  excerpt?: string;
-  publishedAt?: string | Date | null;
-  cover?: PublicMedia | null;
-  categories?: PublicTermSummary[];
-  primaryCategory?: PublicTermSummary | null;
-}
-
-export interface PublicArticleDetail extends PublicArticleSummary {
-  body: string;
-  tags?: PublicTermSummary[];
-}
-
-export interface PublicPageDetail {
-  id?: string;
-  title: string;
-  slug: string;
-  body: string;
-  excerpt?: string;
-  cover?: PublicMedia | null;
-}
-
-export interface PublicPagination {
-  page: number;
-  perPage: number;
-  total: number;
-  totalPages: number;
-}
-
-export interface PublicRouteInfo {
-  kind: "home" | "category" | "article" | "page" | "not_found";
-  pathname: string;
-  slug?: string;
-  page?: number;
-}
-
-export interface PublicPageContext {
-  site: PublicSite;
-  route: PublicRouteInfo;
-  article?: PublicArticleDetail | null;
-  page?: PublicPageDetail | null;
-  articles?: PublicArticleSummary[];
-  category?: PublicTermSummary | null;
-  categories?: PublicTermSummary[];
-  pagination?: PublicPagination | null;
-}
-
-export const NEWSDIFY_PAGE_CONTEXT: InjectionKey<PublicPageContext> =
-  Symbol.for("newsdify.page_context");
 
 export interface CompiledThemeModule {
   layout?: Component;
@@ -98,17 +23,6 @@ export interface ThemeSeoMetadata {
   ogImage?: string;
   ogUrl?: string;
   ogType?: string;
-}
-
-export interface RenderThemePageOptions {
-  theme: CompiledThemeModule;
-  themeId: string;
-  templateName: string | null;
-  pageContext: PublicPageContext;
-  statusCode?: number;
-  seo?: ThemeSeoMetadata;
-  cssHref?: string;
-  uiComponents?: Record<string, Component>;
 }
 
 export interface RenderThemePageResult {
@@ -128,22 +42,6 @@ const HTML_ESCAPE_MAP: Record<string, string> = {
 
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch] ?? ch);
-}
-
-function defaultSeoTitle(ctx: PublicPageContext): string {
-  if (ctx.article?.title) {
-    return `${ctx.article.title} — ${ctx.site.name}`;
-  }
-  if (ctx.page?.title) {
-    return `${ctx.page.title} — ${ctx.site.name}`;
-  }
-  if (ctx.category?.name) {
-    return `${ctx.category.name} — ${ctx.site.name}`;
-  }
-  if (ctx.route.kind === "not_found") {
-    return `Not Found — ${ctx.site.name}`;
-  }
-  return ctx.site.name;
 }
 
 function renderSlotTags(entries: string[]): string {
@@ -303,131 +201,6 @@ function buildSafe500Html(siteName: string): string {
   </main>
 </body>
 </html>`;
-}
-
-/**
- * Renders a theme page using a fresh per-request Vue 3 SSR app instance.
- * Registers all `@newsdify/ui` components globally, exposes page context via
- * `globalProperties`, `provide(NEWSDIFY_PAGE_CONTEXT, ...)`, and root props,
- * emits pure HTML + CSS link (zero client JS), and isolates SSR errors.
- */
-export async function renderThemePage(
-  options: RenderThemePageOptions
-): Promise<RenderThemePageResult> {
-  const { theme, themeId, templateName, pageContext, seo } = options;
-  const siteName = pageContext.site?.name ?? "Newsdify";
-  const cssHref =
-    options.cssHref ?? `/themes/${encodeURIComponent(themeId)}/theme.css`;
-
-  const template = templateName ? theme.templates[templateName] : undefined;
-  if (!template) {
-    if (pageContext.route.kind === "not_found") {
-      return {
-        statusCode: options.statusCode ?? 404,
-        html: buildDefault404Html(siteName),
-        templateName: null
-      };
-    }
-    return {
-      statusCode: 500,
-      html: buildSafe500Html(siteName),
-      templateName: null
-    };
-  }
-
-  try {
-    const rootComponent: Component = {
-      name: "NewsdifyThemeRoot",
-      render() {
-        const templateVNode = h(template, { ...pageContext });
-        if (theme.layout) {
-          return h(
-            theme.layout,
-            { ...pageContext },
-            { default: () => templateVNode }
-          );
-        }
-        return templateVNode;
-      }
-    };
-
-    // Fresh per-request Vue SSR app (never share a singleton across requests)
-    const app = createSSRApp(rootComponent);
-
-    if (options.uiComponents) {
-      for (const [name, component] of Object.entries(options.uiComponents)) {
-        app.component(name, component);
-      }
-    }
-
-    // Fresh per-request collector for useBeforeHead / useAfterHead / useBeforeBody / useAfterBody
-    const buckets: Record<HeadTagPosition, string[]> = {
-      beforeHead: [],
-      afterHead: [],
-      beforeBody: [],
-      afterBody: []
-    };
-    const headCollector: HeadCollector = {
-      push(position, html) {
-        buckets[position].push(...html);
-      },
-      get(position) {
-        return buckets[position];
-      }
-    };
-
-    app.provide(NEWSDIFY_PAGE_CONTEXT, pageContext);
-    app.provide(NEWSDIFY_HEAD_COLLECTOR, headCollector);
-
-    Object.assign(app.config.globalProperties, {
-      site: pageContext.site,
-      route: pageContext.route,
-      article: pageContext.article ?? null,
-      page: pageContext.page ?? null,
-      articles: pageContext.articles ?? [],
-      category: pageContext.category ?? null,
-      categories: pageContext.categories ?? [],
-      pagination: pageContext.pagination ?? null
-    });
-
-    const bodyHtml = await renderToString(app);
-    const title = seo?.title ?? defaultSeoTitle(pageContext);
-    const description =
-      seo?.description ??
-      pageContext.article?.excerpt ??
-      pageContext.page?.excerpt ??
-      pageContext.category?.description ??
-      pageContext.site.description;
-
-    const html = buildHtmlShell({
-      bodyHtml,
-      title,
-      description,
-      ogTitle: seo?.ogTitle ?? title,
-      ogDescription: seo?.ogDescription ?? description,
-      ogImage: seo?.ogImage,
-      ogUrl: seo?.ogUrl,
-      ogType: seo?.ogType,
-      cssHref,
-      headCollector
-    });
-
-    const statusCode =
-      options.statusCode ?? (pageContext.route.kind === "not_found" ? 404 : 200);
-
-    return {
-      statusCode,
-      html,
-      templateName
-    };
-  } catch (error) {
-    return {
-      statusCode: 500,
-      html: buildSafe500Html(siteName),
-      templateName,
-      error
-    };
-  }
 }
 
 export interface ResolveTemplateOptions {

@@ -1,14 +1,4 @@
 import { and, asc, count, desc, eq, inArray, sql } from "drizzle-orm";
-import type {
-  PublicArticleDetail,
-  PublicArticleSummary,
-  PublicMedia,
-  PublicPageContext,
-  PublicPageDetail,
-  PublicPagination,
-  PublicSite,
-  PublicTermSummary
-} from "./ssr.js";
 import {
   content_terms,
   contents,
@@ -20,9 +10,83 @@ import {
 import type { SiteConfig } from "../interfaces/index.js";
 import {
   isSafeRedirectTarget,
-  matchPublicRoute,
   type ResolvedPublicRoute
 } from "./hierarchy.js";
+import { createDefaultUrlPatternRegistry } from "./url-pattern-registry.js";
+
+interface PublicSite {
+  name: string;
+  domain?: string;
+  description?: string;
+}
+
+interface PublicMedia {
+  url: string;
+  alt?: string;
+  width?: number;
+  height?: number;
+}
+
+interface PublicTermSummary {
+  id?: string;
+  name: string;
+  slug: string;
+  taxonomy?: string;
+  description?: string;
+  cover?: PublicMedia | null;
+}
+
+interface PublicArticleSummary {
+  id?: string;
+  title: string;
+  slug: string;
+  excerpt?: string;
+  publishedAt?: string | Date | null;
+  cover?: PublicMedia | null;
+  categories?: PublicTermSummary[];
+  primaryCategory?: PublicTermSummary | null;
+}
+
+interface PublicArticleDetail extends PublicArticleSummary {
+  body: string;
+  tags?: PublicTermSummary[];
+}
+
+interface PublicPageDetail {
+  id?: string;
+  title: string;
+  slug: string;
+  body: string;
+  excerpt?: string;
+  cover?: PublicMedia | null;
+}
+
+interface PublicPagination {
+  page: number;
+  perPage: number;
+  total: number;
+  totalPages: number;
+}
+
+interface PublicRouteInfo {
+  kind: "home" | "category" | "article" | "page" | "not_found";
+  pathname: string;
+  slug?: string;
+  page?: number;
+}
+
+interface PublicPageContext {
+  site: PublicSite;
+  route: PublicRouteInfo;
+  article?: PublicArticleDetail | null;
+  page?: PublicPageDetail | null;
+  articles?: PublicArticleSummary[];
+  category?: PublicTermSummary | null;
+  categories?: PublicTermSummary[];
+  pagination?: PublicPagination | null;
+}
+
+const defaultRegistry = createDefaultUrlPatternRegistry();
 
 export const DEFAULT_PER_PAGE = 10;
 
@@ -257,8 +321,34 @@ export async function resolveUrl(
     };
   }
 
-  // 2. Match public route pattern and load site navigation categories
-  const matched = matchPublicRoute(normalized);
+  // 2. Match public route pattern via UrlPatternRegistry and load site navigation categories
+  const patternMatch = defaultRegistry.match(normalized);
+  const matched: ResolvedPublicRoute = !patternMatch
+    ? { kind: "not_found", pathname: normalized }
+    : patternMatch.kind === "content" && patternMatch.type === "home"
+      ? { kind: "home", pathname: normalized }
+      : patternMatch.kind === "term" && patternMatch.taxonomy === "category"
+        ? {
+            kind: "category",
+            taxonomy: "category",
+            slug: patternMatch.params.slug,
+            pathname: normalized
+          }
+        : patternMatch.kind === "content" && patternMatch.type === "article"
+          ? {
+              kind: "article",
+              type: "article",
+              slug: patternMatch.params.slug,
+              pathname: normalized
+            }
+          : patternMatch.kind === "content" && patternMatch.type === "page"
+            ? {
+                kind: "page",
+                type: "page",
+                slug: patternMatch.params.slug,
+                pathname: normalized
+              }
+            : { kind: "not_found", pathname: normalized };
   const site = toPublicSite(siteConfig);
   const categories = await loadSiteCategories(db);
 
