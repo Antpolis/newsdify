@@ -4,7 +4,7 @@ services:
     container_name: newsdify-app
     restart: unless-stopped
     env_file:
-      - .env
+      - .env.prod
     ports:
       - "${NEWSDIFY_PORT:-3000}:3000"
     volumes:

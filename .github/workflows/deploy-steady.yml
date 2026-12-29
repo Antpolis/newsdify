@@ -78,7 +78,7 @@ jobs:
 
       - name: Deploy with Docker Compose in VPS
         env:
-          NEWSDIFY_ENV_FILE: .env
+          NEWSDIFY_ENV_FILE: .env.prod
         run: |
           touch "$NEWSDIFY_ENV_FILE"
           aws ssm get-parameter \
