@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build-app:
-    runs-on: self-hosted
+    runs-on: ubuntu-latest
     environment: steady
     permissions:
       contents: read
