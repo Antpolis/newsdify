@@ -49,6 +49,8 @@ import { HealthController } from "./controllers/api/HealthController.js";
 import { MediaController } from "./controllers/api/MediaController.js";
 import { MetaController } from "./controllers/api/MetaController.js";
 import { TermController } from "./controllers/api/TermController.js";
+import { SettingsController } from "./controllers/api/SettingsController.js";
+import { SettingsRepository } from "./repo/settings.repo.js";
 
 export const RESERVED_CORE_PREFIXES = [
   "/health",
@@ -353,6 +355,11 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       emitEvent
     });
 
+    const settingsController = p.injector.get<SettingsController>(SettingsController);
+    settingsController?.setDependencies({
+      db: db?.db
+    });
+
     const rawApp = p.app.rawApp as Express;
     // ADR-003: Core Ts.ED routes mount BEFORE plugin routes.
     // Delegate only core HTTP paths to Ts.ED so its catch-all 404 handler
@@ -516,6 +523,26 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         name: options?.siteConfig?.name ?? "Newsdify",
         domain: options?.siteConfig?.domain
       }),
+      findHomePage: async () => {
+        if (!db) return null;
+        const repo = new SettingsRepository(db.db);
+        const siteSettings = await repo.getByNamespace("site");
+        const homePageId =
+          typeof siteSettings?.homePageId === "string" ? siteSettings.homePageId : null;
+        if (!homePageId) return null;
+        const [row] = await db.db
+          .select()
+          .from(contents)
+          .where(
+            and(
+              eq(contents.id, homePageId),
+              eq(contents.type, "page"),
+              eq(contents.status, "published")
+            )
+          )
+          .limit(1);
+        return (row as unknown as ContentDto) ?? null;
+      },
       findRedirect: async (fromPath) => (db ? findRedirect(db.db, fromPath) : null),
       findContentByTypeAndSlug: async (type, slug) =>
         db ? findContentByTypeAndSlug(db.db, type, slug) : null,

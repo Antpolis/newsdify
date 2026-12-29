@@ -5,13 +5,22 @@ import { UseSeoMeta, UseUiContext } from "@newsdify/sdk/ui";
 const ctx = UseUiContext();
 UseSeoMeta();
 
+const homePage = computed(() =>
+  ctx.kind === "content" && ctx.data && typeof ctx.data === "object" && "title" in ctx.data
+    ? ctx.data
+    : null
+);
 const articles = computed(() => ("items" in ctx && Array.isArray(ctx.items) ? ctx.items : []));
 const pagination = computed(() => ("pagination" in ctx ? ctx.pagination : undefined));
 </script>
 
 <template>
   <section class="nd-home">
-    <header class="nd-hero">
+    <article v-if="homePage" class="nd-home-page">
+      <h1 class="nd-hero-title">{{ homePage.title }}</h1>
+      <NRichContent v-if="homePage.body" :html="homePage.body" class="nd-home-body" />
+    </article>
+    <header v-else class="nd-hero">
       <h1 class="nd-hero-title">{{ ctx.site.name }}</h1>
       <p class="nd-hero-subtitle">Featured articles and recent publications.</p>
     </header>
