@@ -1,4 +1,3 @@
-import { match } from "path-to-regexp";
 import type { UiContext } from "../interfaces/ui-context.js";
 
 export type ResolvedPublicRouteKind =
@@ -25,74 +24,6 @@ export interface TemplateHierarchyFilterPayload {
 export type TemplateHierarchyFilter = (
   payload: TemplateHierarchyFilterPayload
 ) => TemplateHierarchyFilterPayload;
-
-const matchHome = match("/", { decode: decodeURIComponent });
-const matchCategory = match<{ slug: string }>("/category/:slug", {
-  decode: decodeURIComponent
-});
-const matchArticle = match<{ slug: string }>("/article/:slug", {
-  decode: decodeURIComponent
-});
-const matchPage = match<{ slug: string }>("/:slug", {
-  decode: decodeURIComponent
-});
-
-function normalizePathname(raw: string): string {
-  const withoutQuery = raw.split(/[?#]/, 1)[0] ?? "/";
-  if (!withoutQuery || withoutQuery === "/") {
-    return "/";
-  }
-  const withLeadingSlash = withoutQuery.startsWith("/")
-    ? withoutQuery
-    : `/${withoutQuery}`;
-  return withLeadingSlash.length > 1 && withLeadingSlash.endsWith("/")
-    ? withLeadingSlash.slice(0, -1)
-    : withLeadingSlash;
-}
-
-/**
- * Matches an incoming public pathname against core-owned URL patterns.
- * Order: `/`, `/category/:slug`, `/article/:slug`, `/:slug`, else `not_found`.
- */
-export function matchPublicRoute(pathname: string): ResolvedPublicRoute {
-  const normalized = normalizePathname(pathname);
-
-  if (matchHome(normalized)) {
-    return { kind: "home", pathname: normalized };
-  }
-
-  const categoryMatch = matchCategory(normalized);
-  if (categoryMatch) {
-    return {
-      kind: "category",
-      taxonomy: "category",
-      slug: categoryMatch.params.slug,
-      pathname: normalized
-    };
-  }
-
-  const articleMatch = matchArticle(normalized);
-  if (articleMatch) {
-    return {
-      kind: "article",
-      type: "article",
-      slug: articleMatch.params.slug,
-      pathname: normalized
-    };
-  }
-
-  const pageMatch = matchPage(normalized);
-  if (pageMatch) {
-    return {
-      kind: "page",
-      type: "page",
-      slug: pageMatch.params.slug,
-      pathname: normalized
-    };
-  }
-
-  return { kind: "not_found", pathname: normalized };
-}
 
 /**
  * Builds the default WordPress-style template candidate list (no `single-` prefix).

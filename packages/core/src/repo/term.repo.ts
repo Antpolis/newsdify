@@ -86,15 +86,11 @@ export class TermService extends BaseRepository<TermDto> {
 
   constructor(
     @Inject(NEWSDIFY_DB) db: NewsdifyDatabase,
-    applyFilters?: <T>(hook: string, value: T) => Promise<T>,
-    emitEvent?: (hook: string, payload: unknown) => Promise<void>,
     @Inject(TermEventHook) private readonly termEventHook?: TermEventHook,
     @Inject(TermFilterHook) private readonly termFilterHook?: TermFilterHook
   ) {
     super();
     this.db = db;
-    this.applyFilters = applyFilters;
-    this.emitEvent = emitEvent;
   }
 
   override getById(id: string): Promise<TermDto | null> {

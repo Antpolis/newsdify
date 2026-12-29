@@ -1,5 +1,4 @@
 export {
-  matchPublicRoute,
   getTemplateCandidates,
   matchTemplateName,
   isSafeRedirectTarget,
@@ -10,12 +9,10 @@ export {
 } from "./hierarchy.js";
 
 export {
-  renderThemePage,
   resolveTemplate,
   escapeHtml,
   type CompiledThemeModule,
   type ThemeSeoMetadata,
-  type RenderThemePageOptions,
   type RenderThemePageResult,
   type ResolveTemplateOptions
 } from "./ssr.js";

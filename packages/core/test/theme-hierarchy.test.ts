@@ -3,9 +3,9 @@ import { describe, it } from "node:test";
 import {
   getTemplateCandidates,
   isSafeRedirectTarget,
-  matchPublicRoute,
-  resolveTemplate
+  matchTemplateName as resolveTemplate
 } from "../src/theme/hierarchy.js";
+import { createDefaultUrlPatternRegistry } from "../src/theme/url-pattern-registry.js";
 
 describe("getTemplateCandidates / resolveTemplate", () => {
   it("resolves home hierarchy: home -> index", () => {
@@ -136,38 +136,40 @@ describe("getTemplateCandidates / resolveTemplate", () => {
   });
 });
 
-describe("matchPublicRoute", () => {
-  it("matches /, /category/:slug, /article/:slug, /:slug, and not_found", () => {
-    assert.deepEqual(matchPublicRoute("/"), {
-      kind: "home",
-      pathname: "/"
+describe("createDefaultUrlPatternRegistry", () => {
+  it("matches /, /category/:slug, /article/:slug, /:slug, and null for unknown", () => {
+    const registry = createDefaultUrlPatternRegistry();
+    assert.deepEqual(registry.match("/"), {
+      kind: "content",
+      type: "home",
+      pattern: "/",
+      params: {}
     });
-    assert.deepEqual(matchPublicRoute("/?page=2"), {
-      kind: "home",
-      pathname: "/"
+    assert.deepEqual(registry.match("/?page=2"), {
+      kind: "content",
+      type: "home",
+      pattern: "/",
+      params: {}
     });
-    assert.deepEqual(matchPublicRoute("/category/tech/"), {
-      kind: "category",
+    assert.deepEqual(registry.match("/category/tech/"), {
+      kind: "term",
       taxonomy: "category",
-      slug: "tech",
-      pathname: "/category/tech"
+      pattern: "/category/:slug",
+      params: { slug: "tech" }
     });
-    assert.deepEqual(matchPublicRoute("/article/hello-world"), {
-      kind: "article",
+    assert.deepEqual(registry.match("/article/hello-world"), {
+      kind: "content",
       type: "article",
-      slug: "hello-world",
-      pathname: "/article/hello-world"
+      pattern: "/article/:slug",
+      params: { slug: "hello-world" }
     });
-    assert.deepEqual(matchPublicRoute("/about-us"), {
-      kind: "page",
+    assert.deepEqual(registry.match("/about-us"), {
+      kind: "content",
       type: "page",
-      slug: "about-us",
-      pathname: "/about-us"
+      pattern: "/:slug",
+      params: { slug: "about-us" }
     });
-    assert.deepEqual(matchPublicRoute("/deep/nested/unknown"), {
-      kind: "not_found",
-      pathname: "/deep/nested/unknown"
-    });
+    assert.equal(registry.match("/deep/nested/unknown"), null);
   });
 });
 

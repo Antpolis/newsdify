@@ -17,6 +17,25 @@ const coverMedia = computed(() => (article.value ? GetCoverMedia(article.value) 
 const primaryCategory = computed(() =>
   article.value ? GetPrimaryTerm(article.value, "category") : null
 );
+const authorName = computed(() => {
+  const current = article.value as
+    | (NonNullable<typeof article.value> & {
+        author?: { displayName?: string | null; name?: string | null; username?: string | null } | string | null;
+        authorName?: string | null;
+      })
+    | null;
+  if (!current) return "";
+  if (typeof current.author === "string" && current.author.trim()) {
+    return current.author.trim();
+  }
+  if (current.author && typeof current.author === "object") {
+    return current.author.displayName || current.author.name || current.author.username || "";
+  }
+  return current.authorName || "";
+});
+const tags = computed(() =>
+  (article.value?.terms ?? []).filter((term) => term.taxonomy === "tag")
+);
 const breadcrumbs = computed(() => BuildBreadcrumbs(ctx));
 </script>
 
@@ -30,6 +49,7 @@ const breadcrumbs = computed(() => BuildBreadcrumbs(ctx));
     <header class="nd-article-header">
       <h1 class="nd-article-title">{{ article.title }}</h1>
       <div class="nd-article-meta">
+        <span v-if="authorName" class="nd-article-author">{{ authorName }}</span>
         <NDate v-if="article.publishedAt" :date="article.publishedAt" format="long" />
         <NLink
           v-if="primaryCategory"
@@ -43,10 +63,18 @@ const breadcrumbs = computed(() => BuildBreadcrumbs(ctx));
     </header>
 
     <figure v-if="coverMedia" class="nd-article-cover">
-      <NImage :media="coverMedia" :alt="coverMedia.altText || article.title" />
+      <NImage :media="coverMedia" :alt="coverMedia.alt || article.title" />
     </figure>
 
     <NRichContent :html="article.body" class="nd-article-body" />
+
+    <footer v-if="tags.length" class="nd-article-tags">
+      <ul class="nd-tag-list" aria-label="Tags">
+        <li v-for="tag in tags" :key="tag.id" class="nd-tag-item">
+          <NLink :to="'/tag/' + tag.slug" class="nd-tag-link">#{{ tag.name }}</NLink>
+        </li>
+      </ul>
+    </footer>
   </article>
 </template>
 
@@ -111,5 +139,41 @@ const breadcrumbs = computed(() => BuildBreadcrumbs(ctx));
   font-size: 1.05rem;
   line-height: 1.75;
   color: #1f2937;
+}
+
+.nd-article-author {
+  font-weight: 500;
+  color: #374151;
+}
+
+.nd-article-tags {
+  margin-top: 2rem;
+  padding-top: 1.25rem;
+  border-top: 1px solid #e5e7eb;
+}
+
+.nd-tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.nd-tag-link {
+  display: inline-block;
+  padding: 0.25rem 0.65rem;
+  border-radius: 9999px;
+  background: #f3f4f6;
+  color: #374151;
+  text-decoration: none;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.nd-tag-link:hover {
+  background: #e5e7eb;
+  color: #111827;
 }
 </style>

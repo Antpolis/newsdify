@@ -1,3 +1,48 @@
+import sanitizeHtmlLib from "sanitize-html";
+
+const ALLOWED_TAGS = [
+  "p",
+  "br",
+  "h1",
+  "h2",
+  "h3",
+  "h4",
+  "h5",
+  "h6",
+  "strong",
+  "em",
+  "u",
+  "s",
+  "blockquote",
+  "ul",
+  "ol",
+  "li",
+  "a",
+  "img",
+  "pre",
+  "code",
+  "hr",
+  "figure",
+  "figcaption",
+  "table",
+  "thead",
+  "tbody",
+  "tr",
+  "th",
+  "td"
+];
+
+const SANITIZE_OPTIONS: sanitizeHtmlLib.IOptions = {
+  allowedTags: ALLOWED_TAGS,
+  allowedAttributes: {
+    a: ["href", "title", "target", "rel"],
+    img: ["src", "alt", "title", "width", "height"]
+  },
+  allowedSchemes: ["http", "https", "mailto"],
+  allowProtocolRelative: false,
+  nonTextTags: ["script", "style", "textarea", "option", "noscript", "iframe", "object", "embed", "svg", "math"]
+};
+
 export function slugify(input: string): string {
   return input
     .normalize("NFKD")
@@ -32,32 +77,7 @@ function isSafeUrl(rawUrl: string): boolean {
 }
 
 export function sanitizeHtml(html: string): string {
-  let clean = html;
-
-  // Remove dangerous elements along with their content.
-  clean = clean.replace(
-    /<\s*(script|iframe|object|embed|style|svg|math)[^>]*>[\s\S]*?<\s*\/\s*\1\s*>/gi,
-    ""
-  );
-  // Remove self-closing or unclosed dangerous tags.
-  clean = clean.replace(/<\s*\/?\s*(script|iframe|object|embed|style|svg|math)[^>]*\/?\s*>/gi, "");
-
-  // Strip inline event handler attributes (on*).
-  clean = clean.replace(/\s+on[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "");
-
-  // Strip unsafe href/src URLs.
-  clean = clean.replace(
-    /\s+(href|src)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
-    (_match, attr: string, doubleVal?: string, singleVal?: string, bareVal?: string) => {
-      const value = doubleVal ?? singleVal ?? bareVal ?? "";
-      if (!isSafeUrl(value)) {
-        return "";
-      }
-      return ` ${attr}="${escapeHtml(value)}"`;
-    }
-  );
-
-  return clean.trim();
+  return sanitizeHtmlLib(html, SANITIZE_OPTIONS).trim();
 }
 
 function renderInlineMarkdown(line: string): string {

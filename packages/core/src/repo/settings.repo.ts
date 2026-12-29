@@ -28,4 +28,20 @@ export class SettingsRepository extends BaseRepository<Record<string, unknown>> 
       .limit(1);
     return row ? row.data : null;
   }
+
+  async upsertNamespace(
+    namespace: string,
+    data: Record<string, unknown>
+  ): Promise<Record<string, unknown>> {
+    const now = new Date();
+    const [row] = await this.db
+      .insert(settings)
+      .values({ namespace, data, updatedAt: now })
+      .onConflictDoUpdate({
+        target: settings.namespace,
+        set: { data, updatedAt: now }
+      })
+      .returning({ data: settings.data });
+    return row?.data ?? data;
+  }
 }

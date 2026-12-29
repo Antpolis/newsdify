@@ -21,6 +21,7 @@ export interface ResolveContextMiddlewareDeps {
   site: UiSiteInfo | (() => UiSiteInfo | Promise<UiSiteInfo>);
   perPage?: number;
   findRedirect?: (fromPath: string) => Promise<UiRedirectTarget | null>;
+  findHomePage?: () => Promise<ContentDto | null>;
   findContentByTypeAndSlug: (type: string, slug: string) => Promise<ContentDto | null>;
   listPublishedContent: (opts: {
     page: number;
@@ -29,6 +30,11 @@ export interface ResolveContextMiddlewareDeps {
   findTermByTaxonomyAndSlug: (taxonomy: string, slug: string) => Promise<TermDto | null>;
   listPublishedContentByTerm: (opts: {
     termId: string;
+    page: number;
+    perPage: number;
+  }) => Promise<{ items: ContentDto[]; total: number }>;
+  searchPublishedContent?: (opts: {
+    query: string;
     page: number;
     perPage: number;
   }) => Promise<{ items: ContentDto[]; total: number }>;
@@ -106,7 +112,10 @@ export function createResolveContextMiddleware(
       const page = parsePageParam(req.query as { page?: string | string[] });
 
       if (matched.kind === "content" && matched.type === "home") {
-        const { items, total } = await deps.listPublishedContent({ page, perPage });
+        const [{ items, total }, homePage] = await Promise.all([
+          deps.listPublishedContent({ page, perPage }),
+          deps.findHomePage ? deps.findHomePage() : Promise.resolve(null)
+        ]);
         const context: ContentContext = {
           kind: "content",
           type: "home",
@@ -115,7 +124,37 @@ export function createResolveContextMiddleware(
           canonicalUrl,
           site,
           seo: {
-            title: site.name,
+            title: homePage?.title || site.name,
+            description: homePage?.excerpt || site.description,
+            canonicalUrl,
+            ogType: "website"
+          },
+          categories,
+          data: homePage,
+          items,
+          pagination: buildPagination(page, perPage, total)
+        };
+        req.uiContext = context;
+        next();
+        return;
+      }
+
+      if (matched.kind === "content" && matched.type === "search") {
+        const rawQ = req.query?.q;
+        const query = typeof rawQ === "string" ? rawQ.trim() : "";
+        const { items, total } =
+          query && deps.searchPublishedContent
+            ? await deps.searchPublishedContent({ query, page, perPage })
+            : { items: [], total: 0 };
+        const context: ContentContext = {
+          kind: "content",
+          type: "search",
+          statusCode: 200,
+          requestUrl: req.originalUrl || requestUrl,
+          canonicalUrl,
+          site,
+          seo: {
+            title: query ? `Search: ${query} | ${site.name}` : `Search | ${site.name}`,
             description: site.description,
             canonicalUrl,
             ogType: "website"

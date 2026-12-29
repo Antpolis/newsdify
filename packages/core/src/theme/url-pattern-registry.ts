@@ -69,6 +69,7 @@ function toStringParams(raw: Record<string, string | string[] | undefined>): Rec
 }
 
 const BUILT_IN_SPECIFIC_PATTERNS: readonly UrlPatternEntry[] = [
+  { kind: "content", type: "search", pattern: "/search" },
   { kind: "term", taxonomy: "category", pattern: "/category/:slug" },
   { kind: "term", taxonomy: "tag", pattern: "/tag/:slug" },
   { kind: "content", type: "article", pattern: "/article/:slug" }

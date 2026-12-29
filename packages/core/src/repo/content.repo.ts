@@ -147,15 +147,11 @@ export class ContentService extends BaseRepository<ContentDto> {
 
   constructor(
     @Inject(NEWSDIFY_DB) db: NewsdifyDatabase,
-    applyFilters?: <T>(hook: string, value: T) => Promise<T>,
-    emitEvent?: (hook: string, payload: unknown) => Promise<void>,
     @Inject(ContentEventHook) private readonly contentEventHook?: ContentEventHook,
     @Inject(ContentFilterHook) private readonly contentFilterHook?: ContentFilterHook
   ) {
     super();
     this.db = db;
-    this.applyFilters = applyFilters;
-    this.emitEvent = emitEvent;
   }
 
   override getById(id: string): Promise<ContentDto | null> {

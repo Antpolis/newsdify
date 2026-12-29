@@ -32,9 +32,16 @@ import {
   type RegisteredPluginPublicMiddleware
 } from "./theme/index.js";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { contents, content_terms, redirects, terms } from "./db/schema.js";
+import { contents } from "./db/schema/index.js";
 import type { ContentDto } from "./dto/content.dto.js";
-import type { TermDto } from "./dto/term.dto.js";
+import {
+  findContentByTypeAndSlug,
+  findRedirect,
+  findTermByTaxonomyAndSlug,
+  listCategories,
+  listPublishedArticles,
+  listPublishedArticlesByTerm
+} from "./theme/public-queries.js";
 import { TsedServer } from "./TsedServer.js";
 import { AuthController } from "./controllers/api/AuthController.js";
 import { ContentController } from "./controllers/api/ContentController.js";
@@ -42,11 +49,14 @@ import { HealthController } from "./controllers/api/HealthController.js";
 import { MediaController } from "./controllers/api/MediaController.js";
 import { MetaController } from "./controllers/api/MetaController.js";
 import { TermController } from "./controllers/api/TermController.js";
+import { SettingsController } from "./controllers/api/SettingsController.js";
+import { SettingsRepository } from "./repo/settings.repo.js";
 
 export const RESERVED_CORE_PREFIXES = [
   "/health",
   "/ready",
   "/api/admin",
+  "/api/auth",
   "/admin",
   "/uploads",
   "/themes"
@@ -345,6 +355,11 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       emitEvent
     });
 
+    const settingsController = p.injector.get<SettingsController>(SettingsController);
+    settingsController?.setDependencies({
+      db: db?.db
+    });
+
     const rawApp = p.app.rawApp as Express;
     // ADR-003: Core Ts.ED routes mount BEFORE plugin routes.
     // Delegate only core HTTP paths to Ts.ED so its catch-all 404 handler
@@ -379,6 +394,10 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     });
     // Unknown /api/admin/* must always return JSON 404
     app.use("/api/admin", (_req, res) => {
+      res.status(404).json({ error: "Not found" });
+    });
+    // Unknown /api/auth/* must always return JSON 404
+    app.use("/api/auth", (_req, res) => {
       res.status(404).json({ error: "Not found" });
     });
 
@@ -504,76 +523,57 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         name: options?.siteConfig?.name ?? "Newsdify",
         domain: options?.siteConfig?.domain
       }),
-      findRedirect: async (fromPath) => {
+      findHomePage: async () => {
         if (!db) return null;
-        const [row] = await db.db
-          .select()
-          .from(redirects)
-          .where(eq(redirects.from_path, fromPath))
-          .limit(1);
-        if (!row) return null;
-        return { to: row.to_path, statusCode: row.status_code };
-      },
-      findContentByTypeAndSlug: async (type, slug) => {
-        if (!db) return null;
+        const repo = new SettingsRepository(db.db);
+        const siteSettings = await repo.getByNamespace("site");
+        const homePageId =
+          typeof siteSettings?.homePageId === "string" ? siteSettings.homePageId : null;
+        if (!homePageId) return null;
         const [row] = await db.db
           .select()
           .from(contents)
-          .where(and(eq(contents.type, type), eq(contents.slug, slug)))
+          .where(
+            and(
+              eq(contents.id, homePageId),
+              eq(contents.type, "page"),
+              eq(contents.status, "published")
+            )
+          )
           .limit(1);
         return (row as unknown as ContentDto) ?? null;
       },
-      listPublishedContent: async ({ page, perPage }) => {
-        if (!db) return { items: [], total: 0 };
+      findRedirect: async (fromPath) => (db ? findRedirect(db.db, fromPath) : null),
+      findContentByTypeAndSlug: async (type, slug) =>
+        db ? findContentByTypeAndSlug(db.db, type, slug) : null,
+      listPublishedContent: async (params) =>
+        db ? listPublishedArticles(db.db, params) : { items: [], total: 0 },
+      findTermByTaxonomyAndSlug: async (taxonomy, slug) =>
+        db ? findTermByTaxonomyAndSlug(db.db, taxonomy, slug) : null,
+      listPublishedContentByTerm: async (params) =>
+        db ? listPublishedArticlesByTerm(db.db, params) : { items: [], total: 0 },
+      searchPublishedContent: async ({ query, page, perPage }) => {
+        if (!db || !query.trim()) return { items: [], total: 0 };
         const offset = (page - 1) * perPage;
+        const whereClause = and(
+          eq(contents.status, "published"),
+          eq(contents.type, "article"),
+          sql`${contents.searchVector} @@ plainto_tsquery('simple', ${query})`
+        );
         const items = await db.db
           .select()
           .from(contents)
-          .where(eq(contents.status, "published"))
-          .orderBy(desc(contents.published_at))
+          .where(whereClause)
+          .orderBy(desc(contents.publishedAt))
           .limit(perPage)
           .offset(offset);
         const [countRow] = await db.db
           .select({ count: sql<number>`count(*)::int` })
           .from(contents)
-          .where(eq(contents.status, "published"));
+          .where(whereClause);
         return { items: items as unknown as ContentDto[], total: countRow?.count ?? 0 };
       },
-      findTermByTaxonomyAndSlug: async (taxonomy, slug) => {
-        if (!db) return null;
-        const [row] = await db.db
-          .select()
-          .from(terms)
-          .where(and(eq(terms.taxonomy, taxonomy), eq(terms.slug, slug)))
-          .limit(1);
-        return (row as unknown as TermDto) ?? null;
-      },
-      listPublishedContentByTerm: async ({ termId, page, perPage }) => {
-        if (!db) return { items: [], total: 0 };
-        const offset = (page - 1) * perPage;
-        const rows = await db.db
-          .select({ content: contents })
-          .from(content_terms)
-          .innerJoin(contents, eq(content_terms.content_id, contents.id))
-          .where(and(eq(content_terms.term_id, termId), eq(contents.status, "published")))
-          .orderBy(desc(contents.published_at))
-          .limit(perPage)
-          .offset(offset);
-        const [countRow] = await db.db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(content_terms)
-          .innerJoin(contents, eq(content_terms.content_id, contents.id))
-          .where(and(eq(content_terms.term_id, termId), eq(contents.status, "published")));
-        return {
-          items: rows.map((r) => r.content) as unknown as ContentDto[],
-          total: countRow?.count ?? 0
-        };
-      },
-      listCategories: async () => {
-        if (!db) return [];
-        const rows = await db.db.select().from(terms).where(eq(terms.taxonomy, "category"));
-        return rows as unknown as TermDto[];
-      }
+      listCategories: async () => (db ? listCategories(db.db) : [])
     });
 
     const redirectMiddleware = createRedirectMiddleware();
@@ -593,33 +593,60 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         });
       }
     );
+    let activeDevTheme: LoadedTheme | undefined;
     const resolveTemplateMiddleware = createResolveTemplateMiddleware({
-      getThemeOptions: () =>
-        loadedTheme
+      getThemeOptions: () => {
+        const theme = loadedTheme ?? activeDevTheme;
+        return theme
           ? {
-              theme: loadedTheme.module,
-              themeId: loadedTheme.id,
+              theme: theme.module,
+              themeId: theme.id,
               uiComponents: options?.uiComponents
             }
-          : undefined,
+          : undefined;
+      },
       emitEvent,
       onError: (err, ctx) => {
+        const theme = loadedTheme ?? activeDevTheme;
         log("error", "Theme SSR render failed", {
-          themeId: loadedTheme?.id,
+          themeId: theme?.id,
           path: ctx.requestUrl,
           error: err instanceof Error ? err.message : String(err)
         });
       }
     });
 
-    app.use((req, res, next) => {
+    app.use(async (req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") {
         next();
         return;
       }
-      if (!db || !loadedTheme) {
+      if (!db || (!loadedTheme && !options?.devThemeLoader)) {
         next();
         return;
+      }
+      if (!loadedTheme && options?.devThemeLoader) {
+        try {
+          const mod = await options.devThemeLoader.loadTheme();
+          activeDevTheme = {
+            id: options.devThemeLoader.id,
+            module: mod as LoadedTheme["module"],
+            dir: ""
+          };
+        } catch (err) {
+          log("error", "Dev theme loader failed", {
+            themeId: options.devThemeLoader.id,
+            path: req.path,
+            error: err instanceof Error ? err.message : String(err)
+          });
+          res
+            .status(500)
+            .setHeader("Content-Type", "text/html; charset=utf-8")
+            .send(
+              '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Error</title></head><body><main><h1>500 — Internal Server Error</h1><p>Something went wrong while rendering this page.</p></main></body></html>'
+            );
+          return;
+        }
       }
       publicOnly(req, res, (err) => {
         if (err) {
