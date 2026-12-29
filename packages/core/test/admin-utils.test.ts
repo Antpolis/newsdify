@@ -98,7 +98,7 @@ describe("content format, slugify, and HTML sanitizer", () => {
     assert.match(clean, /<h2>Heading<\/h2>/);
     assert.match(clean, /<strong>world<\/strong>/);
     assert.match(clean, /<a href="https:\/\/example\.com">link<\/a>/);
-    assert.match(clean, /<img src="\/uploads\/a\.png" alt="Pic">/);
+    assert.match(clean, /<img src="\/uploads\/a\.png" alt="Pic"\s*\/?>/);
     assert.doesNotMatch(clean, /<script/i);
     assert.doesNotMatch(clean, /onclick/i);
     assert.doesNotMatch(clean, /onerror/i);
