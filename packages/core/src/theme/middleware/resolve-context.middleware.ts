@@ -21,6 +21,7 @@ export interface ResolveContextMiddlewareDeps {
   site: UiSiteInfo | (() => UiSiteInfo | Promise<UiSiteInfo>);
   perPage?: number;
   findRedirect?: (fromPath: string) => Promise<UiRedirectTarget | null>;
+  findHomePage?: () => Promise<ContentDto | null>;
   findContentByTypeAndSlug: (type: string, slug: string) => Promise<ContentDto | null>;
   listPublishedContent: (opts: {
     page: number;
@@ -106,7 +107,10 @@ export function createResolveContextMiddleware(
       const page = parsePageParam(req.query as { page?: string | string[] });
 
       if (matched.kind === "content" && matched.type === "home") {
-        const { items, total } = await deps.listPublishedContent({ page, perPage });
+        const [{ items, total }, homePage] = await Promise.all([
+          deps.listPublishedContent({ page, perPage }),
+          deps.findHomePage ? deps.findHomePage() : Promise.resolve(null)
+        ]);
         const context: ContentContext = {
           kind: "content",
           type: "home",
@@ -115,13 +119,13 @@ export function createResolveContextMiddleware(
           canonicalUrl,
           site,
           seo: {
-            title: site.name,
-            description: site.description,
+            title: homePage?.title || site.name,
+            description: homePage?.excerpt || site.description,
             canonicalUrl,
             ogType: "website"
           },
           categories,
-          data: null,
+          data: homePage,
           items,
           pagination: buildPagination(page, perPage, total)
         };

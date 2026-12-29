@@ -5,6 +5,7 @@ import { ContentController } from "./controllers/api/ContentController.js";
 import { HealthController } from "./controllers/api/HealthController.js";
 import { MediaController } from "./controllers/api/MediaController.js";
 import { MetaController } from "./controllers/api/MetaController.js";
+import { SettingsController } from "./controllers/api/SettingsController.js";
 import { TermController } from "./controllers/api/TermController.js";
 
 @Configuration({
@@ -16,7 +17,8 @@ import { TermController } from "./controllers/api/TermController.js";
       MetaController,
       MediaController,
       TermController,
-      ContentController
+      ContentController,
+      SettingsController
     ]
   },
   middlewares: ["json-parser"],
