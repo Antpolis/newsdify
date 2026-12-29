@@ -31,6 +31,9 @@ import {
   type LoadedTheme,
   type RegisteredPluginPublicMiddleware
 } from "./theme/index.js";
+import { and, desc, eq, sql } from "drizzle-orm";
+import { contents } from "./db/schema/index.js";
+import type { ContentDto } from "./dto/content.dto.js";
 import {
   findContentByTypeAndSlug,
   findRedirect,
@@ -522,6 +525,27 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         db ? findTermByTaxonomyAndSlug(db.db, taxonomy, slug) : null,
       listPublishedContentByTerm: async (params) =>
         db ? listPublishedArticlesByTerm(db.db, params) : { items: [], total: 0 },
+      searchPublishedContent: async ({ query, page, perPage }) => {
+        if (!db || !query.trim()) return { items: [], total: 0 };
+        const offset = (page - 1) * perPage;
+        const whereClause = and(
+          eq(contents.status, "published"),
+          eq(contents.type, "article"),
+          sql`${contents.searchVector} @@ plainto_tsquery('simple', ${query})`
+        );
+        const items = await db.db
+          .select()
+          .from(contents)
+          .where(whereClause)
+          .orderBy(desc(contents.publishedAt))
+          .limit(perPage)
+          .offset(offset);
+        const [countRow] = await db.db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(contents)
+          .where(whereClause);
+        return { items: items as unknown as ContentDto[], total: countRow?.count ?? 0 };
+      },
       listCategories: async () => (db ? listCategories(db.db) : [])
     });
 

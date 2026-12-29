@@ -32,6 +32,11 @@ export interface ResolveContextMiddlewareDeps {
     page: number;
     perPage: number;
   }) => Promise<{ items: ContentDto[]; total: number }>;
+  searchPublishedContent?: (opts: {
+    query: string;
+    page: number;
+    perPage: number;
+  }) => Promise<{ items: ContentDto[]; total: number }>;
   listCategories?: () => Promise<TermDto[]>;
 }
 
@@ -116,6 +121,36 @@ export function createResolveContextMiddleware(
           site,
           seo: {
             title: site.name,
+            description: site.description,
+            canonicalUrl,
+            ogType: "website"
+          },
+          categories,
+          data: null,
+          items,
+          pagination: buildPagination(page, perPage, total)
+        };
+        req.uiContext = context;
+        next();
+        return;
+      }
+
+      if (matched.kind === "content" && matched.type === "search") {
+        const rawQ = req.query?.q;
+        const query = typeof rawQ === "string" ? rawQ.trim() : "";
+        const { items, total } =
+          query && deps.searchPublishedContent
+            ? await deps.searchPublishedContent({ query, page, perPage })
+            : { items: [], total: 0 };
+        const context: ContentContext = {
+          kind: "content",
+          type: "search",
+          statusCode: 200,
+          requestUrl: req.originalUrl || requestUrl,
+          canonicalUrl,
+          site,
+          seo: {
+            title: query ? `Search: ${query} | ${site.name}` : `Search | ${site.name}`,
             description: site.description,
             canonicalUrl,
             ogType: "website"
