@@ -82,13 +82,27 @@ export async function loadThemeFromDir(
       throw err;
     }
     // Under strict node_modules layouts (e.g. pnpm), site/ themes cannot resolve
-    // bare "vue" / "vue/server-renderer" imports directly. Rewrite them to core's copy.
+    // bare "vue", "vue/server-renderer", or SDK imports directly. Rewrite them to file URLs.
     const rawCode = await readFile(entryPath, "utf-8");
     const vueUrl = pathToFileURL(require.resolve("vue")).href;
     const vueSsrUrl = pathToFileURL(require.resolve("vue/server-renderer")).href;
-    const rewritten = rawCode
+    let rewritten = rawCode
       .replace(/from\s+["']vue["']/g, `from "${vueUrl}"`)
       .replace(/from\s+["']vue\/server-renderer["']/g, `from "${vueSsrUrl}"`);
+    const sdkUiPath = path.resolve(process.cwd(), "packages/sdk/dist/ui/index.js");
+    if (existsSync(sdkUiPath)) {
+      rewritten = rewritten.replace(
+        /from\s+["']@newsdify\/sdk\/ui["']/g,
+        `from "${pathToFileURL(sdkUiPath).href}"`
+      );
+    }
+    const sdkRootPath = path.resolve(process.cwd(), "packages/sdk/dist/index.js");
+    if (existsSync(sdkRootPath)) {
+      rewritten = rewritten.replace(
+        /from\s+["']@newsdify\/sdk["']/g,
+        `from "${pathToFileURL(sdkRootPath).href}"`
+      );
+    }
     const dataUrl = `data:text/javascript;base64,${Buffer.from(rewritten, "utf-8").toString("base64")}`;
     imported = (await import(dataUrl)) as typeof imported;
   }
