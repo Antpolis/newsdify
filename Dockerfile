@@ -41,6 +41,10 @@ COPY --from=builder /app/packages/cli/dist ./packages/cli/dist
 COPY --from=builder /app/packages/cli/node_modules ./packages/cli/node_modules
 COPY --from=builder /app/site ./site
 
+RUN ln -sf /app/packages/sdk/node_modules/vue /app/node_modules/vue \
+ && mkdir -p /app/node_modules/@newsdify \
+ && ln -sf /app/packages/sdk /app/node_modules/@newsdify/sdk
+
 EXPOSE 3000
 
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
