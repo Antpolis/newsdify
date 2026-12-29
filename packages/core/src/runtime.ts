@@ -31,10 +31,14 @@ import {
   type LoadedTheme,
   type RegisteredPluginPublicMiddleware
 } from "./theme/index.js";
-import { and, desc, eq, sql } from "drizzle-orm";
-import { contents, content_terms, redirects, terms } from "./db/schema.js";
-import type { ContentDto } from "./dto/content.dto.js";
-import type { TermDto } from "./dto/term.dto.js";
+import {
+  findContentByTypeAndSlug,
+  findRedirect,
+  findTermByTaxonomyAndSlug,
+  listCategories,
+  listPublishedArticles,
+  listPublishedArticlesByTerm
+} from "./theme/public-queries.js";
 import { TsedServer } from "./TsedServer.js";
 import { AuthController } from "./controllers/api/AuthController.js";
 import { ContentController } from "./controllers/api/ContentController.js";
@@ -509,76 +513,16 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         name: options?.siteConfig?.name ?? "Newsdify",
         domain: options?.siteConfig?.domain
       }),
-      findRedirect: async (fromPath) => {
-        if (!db) return null;
-        const [row] = await db.db
-          .select()
-          .from(redirects)
-          .where(eq(redirects.from_path, fromPath))
-          .limit(1);
-        if (!row) return null;
-        return { to: row.to_path, statusCode: row.status_code };
-      },
-      findContentByTypeAndSlug: async (type, slug) => {
-        if (!db) return null;
-        const [row] = await db.db
-          .select()
-          .from(contents)
-          .where(and(eq(contents.type, type), eq(contents.slug, slug)))
-          .limit(1);
-        return (row as unknown as ContentDto) ?? null;
-      },
-      listPublishedContent: async ({ page, perPage }) => {
-        if (!db) return { items: [], total: 0 };
-        const offset = (page - 1) * perPage;
-        const items = await db.db
-          .select()
-          .from(contents)
-          .where(eq(contents.status, "published"))
-          .orderBy(desc(contents.published_at))
-          .limit(perPage)
-          .offset(offset);
-        const [countRow] = await db.db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(contents)
-          .where(eq(contents.status, "published"));
-        return { items: items as unknown as ContentDto[], total: countRow?.count ?? 0 };
-      },
-      findTermByTaxonomyAndSlug: async (taxonomy, slug) => {
-        if (!db) return null;
-        const [row] = await db.db
-          .select()
-          .from(terms)
-          .where(and(eq(terms.taxonomy, taxonomy), eq(terms.slug, slug)))
-          .limit(1);
-        return (row as unknown as TermDto) ?? null;
-      },
-      listPublishedContentByTerm: async ({ termId, page, perPage }) => {
-        if (!db) return { items: [], total: 0 };
-        const offset = (page - 1) * perPage;
-        const rows = await db.db
-          .select({ content: contents })
-          .from(content_terms)
-          .innerJoin(contents, eq(content_terms.content_id, contents.id))
-          .where(and(eq(content_terms.term_id, termId), eq(contents.status, "published")))
-          .orderBy(desc(contents.published_at))
-          .limit(perPage)
-          .offset(offset);
-        const [countRow] = await db.db
-          .select({ count: sql<number>`count(*)::int` })
-          .from(content_terms)
-          .innerJoin(contents, eq(content_terms.content_id, contents.id))
-          .where(and(eq(content_terms.term_id, termId), eq(contents.status, "published")));
-        return {
-          items: rows.map((r) => r.content) as unknown as ContentDto[],
-          total: countRow?.count ?? 0
-        };
-      },
-      listCategories: async () => {
-        if (!db) return [];
-        const rows = await db.db.select().from(terms).where(eq(terms.taxonomy, "category"));
-        return rows as unknown as TermDto[];
-      }
+      findRedirect: async (fromPath) => (db ? findRedirect(db.db, fromPath) : null),
+      findContentByTypeAndSlug: async (type, slug) =>
+        db ? findContentByTypeAndSlug(db.db, type, slug) : null,
+      listPublishedContent: async (params) =>
+        db ? listPublishedArticles(db.db, params) : { items: [], total: 0 },
+      findTermByTaxonomyAndSlug: async (taxonomy, slug) =>
+        db ? findTermByTaxonomyAndSlug(db.db, taxonomy, slug) : null,
+      listPublishedContentByTerm: async (params) =>
+        db ? listPublishedArticlesByTerm(db.db, params) : { items: [], total: 0 },
+      listCategories: async () => (db ? listCategories(db.db) : [])
     });
 
     const redirectMiddleware = createRedirectMiddleware();
