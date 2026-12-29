@@ -1,0 +1,118 @@
+name: Deployment to Steady server
+
+on:
+  push:
+    branches:
+      - stable
+    tags:
+      - v**-sp*
+      - V**-sp*
+  workflow_dispatch:
+
+concurrency:
+  group: stable-deployment
+  cancel-in-progress: true
+
+jobs:
+  build-app:
+    runs-on: self-hosted
+    environment: steady
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Login to GHCR
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push Docker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          file: ./Dockerfile
+          tags: ghcr.io/antpolis/newsdify:stable
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build-app
+    environment: steady
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v6.1.0
+        with:
+          aws-region: ap-southeast-1
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
+          aws-secret-access-key: ${{ secrets.AWS_ACCESS_SECRET }}
+
+      - name: Login to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configure SSH and Docker Context
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.HONEYDEW_DEPLOY_KEY }}
+          SSH_HOST: ${{ secrets.HONEYDEW_SERVER_IP }}
+          SSH_USER: ${{ secrets.HONEYDEW_DEPLOY_USER }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+          docker context create remote-server --docker "host=ssh://${SSH_USER}@${SSH_HOST}"
+          docker context use remote-server
+
+      - name: Deploy with Docker Compose in VPS
+        env:
+          NEWSDIFY_ENV_FILE: .env
+        run: |
+          touch "$NEWSDIFY_ENV_FILE"
+          aws ssm get-parameter \
+            --name "${{ secrets.SECRET_PARAMS }}" \
+            --with-decryption \
+            --query "Parameter.Value" \
+            --output text > "$NEWSDIFY_ENV_FILE"
+          chmod 600 "$NEWSDIFY_ENV_FILE"
+
+          docker compose -f docker-compose.prod.yml config -q
+          docker compose -f docker-compose.prod.yml pull app
+          docker compose -f docker-compose.prod.yml run --rm app node packages/cli/dist/bin.js db migrate
+          docker compose -f docker-compose.prod.yml up -d app
+          docker compose -f docker-compose.prod.yml ps app
+
+      - name: Smoke test public endpoints (anonymous)
+        shell: bash
+        env:
+          SITE_URL: ${{ secrets.SITE_URL }}
+        run: |
+          set -uo pipefail
+          base="${SITE_URL%/}"
+          for path in health ready ""; do
+            url="${base}/${path}"
+            ok=0
+            for attempt in $(seq 1 12); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' -m 10 "$url" || true)
+              if [ "$code" = "200" ]; then ok=1; break; fi
+              echo "$url -> HTTP $code (attempt $attempt/12)"
+              sleep 5
+            done
+            if [ "$ok" != "1" ]; then
+              echo "::error::Anonymous GET $url did not return 200 after deploy."
+              exit 1
+            fi
+            echo "$url OK"
+          done
