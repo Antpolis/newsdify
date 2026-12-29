@@ -2,7 +2,7 @@
 
 Follow these non-negotiable architectural rules when writing or reviewing code in this repository:
 
-1. **Website is the unit of execution:** Plugins run in-process inside the website's Express.js/Node.js runtime. Do not introduce IPC plugin hosts, custom HMR engines, or worker pools for normal plugin execution.
+1. **Website is the unit of execution:** The current administrator-trusted, in-process plugin/site model is sufficient for MVP and initial usage. One shared userspace sandbox per site is a future direction, not a deployment gate or current compatibility requirement. Preserve SDK conventions and existing safeguards without building speculative isolation infrastructure. Revisit when demand or demonstrated risk warrants it; do not claim sandbox protection today. See [trust model and future direction](../../docs/architecture/index.md#plugin-trust--risk-acceptance).
 2. **Strict SDK boundary:** Plugins must only interact with core through `@newsdify/sdk` (`ctx.events`, `ctx.filters`, `ctx.routes`, `ctx.services`, `ctx.data`, `ctx.logger`). Never import `@newsdify/core` internals from a plugin.
 3. **No `npm install` on host servers:** Plugins must be pre-bundled into a single ESM artifact (`dist/index.mjs`) with a `plugin.json` manifest and pass the static security scanner before loading.
 4. **Enforce manifest capabilities:** Any new capability added to `ctx` (data collections, outbound HTTP, storage, jobs) must be declared in `plugin.json` and enforced by the core runtime.

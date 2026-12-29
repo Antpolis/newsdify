@@ -2,6 +2,16 @@
 
 Detailed breakdown of the runtime, libraries, build pipelines, request lifecycle, security model, and automated guardrails across Newsdify's four layers.
 
+## Userspace Enforcement Target
+
+**Future direction only—not an MVP or deployment requirement.** Current administrator-trusted plugins and site code execute in-process and are sufficient for first-phase usage. SDK conventions, secret stripping, scanning, and existing capability checks remain the practical safeguards. They do not provide sandbox isolation.
+
+If demand warrants it, evaluate one restricted runtime per site shared by plugins, executable themes, and custom code, with trusted core outside and site-bound SDK capabilities mediating host access. Configuration, static assets, and uploads remain data. A shared sandbox would not isolate plugins from one another or necessarily imply a dedicated PID.
+
+Future design would need to address controlled imports/globals, serializable bridge contracts, host-bound site identity, theme/Vue SSR compatibility, development reloads, and verified access restrictions. Resource containment is a separate consideration, not a current guarantee. No runner, platform matrix, hot-loading implementation, network policy, or migration schedule is committed by this document.
+
+Do not create speculative bridge infrastructure, require runner experiments, or block current SDK/features on future compatibility. Prefer simple, clear contracts where practical. Revisit when actual usage, customer demand, hosting requirements, or demonstrated risk justifies the work. See [application ownership](application-architecture.md#platform-vs-userspace-current-model-and-future-direction) and [risk acceptance](index.md#plugin-trust--risk-acceptance).
+
 ## Core (`packages/core`)
 
 ### Runtime & TypeScript Configuration
@@ -92,7 +102,7 @@ Newsdify supports **multi-tenant** hosting by treating each **website** as the i
 - One isolated `<site-dir>` directory per site (any path passed via `--site`, e.g. `/home/alice/site`, containing config, plugins, themes, public files, and uploads).
 - Shared read-only platform code (`packages/core`, `packages/cli`, `packages/sdk`).
 
-See [application-architecture.md](application-architecture.md#multi-tenant-implementation) for how isolation is implemented in code.
+These hosting boundaries do not sandbox userspace within the site process. The target adds the [userspace enforcement boundary](#userspace-enforcement-target); it does not replace per-site hosting safeguards. See [application-architecture.md](application-architecture.md#multi-tenant-implementation) for current site scoping.
 
 ---
 

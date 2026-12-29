@@ -2,6 +2,16 @@
 
 Newsdify separates platform runtime from site-level customization across four layers: **Core**, **CLI**, **SDK**, and **User Space**.
 
+## Platform vs. Userspace: Current Model and Future Direction
+
+Everything under `<site-dir>` is user-controlled: plugins, themes, custom site code, configuration, uploads, and static assets. Core and the provider CLI own platform services; the SDK is the supported customization contract.
+
+**Current delivery model:** Administrators trust installed site code and plugins, which execute in the host Node.js process. This is sufficient for MVP deployment and initial usage. Keep SDK conventions, secret stripping, scanning, and scoped capabilities; they are guardrails, not hostile-code isolation. Assets, uploads, and configuration are data rather than automatically executable code.
+
+**Future direction:** One restricted userspace sandbox per site could contain plugins, executable themes, and custom site code together. Trusted core would retain HTTP handling, authentication, database connections, secrets, and privileged operations, with host access mediated through site-bound SDK capabilities. Code within the site would share trust; no per-plugin isolation is intended.
+
+The sandbox is not implemented, not required for current features, and not a deployment gate. Keep contracts clear where practical, without speculative abstractions or mandatory sandbox compatibility. Revisit based on actual demand or risk. See [technical direction](technical-architecture.md#userspace-enforcement-target) and [risk acceptance](index.md#plugin-trust--risk-acceptance).
+
 ## Core (`packages/core`)
 
 All business logic and platform runtime live in `@newsdify/core`. It must never import `@newsdify/sdk` or `@newsdify/cli` (enforced by ESLint `no-restricted-imports`).
@@ -50,7 +60,7 @@ All business logic and platform runtime live in `@newsdify/core`. It must never 
 - **Constraints:** All admin UI code must live in `packages/core/src/ui/`. Admin UI is SPA-only (not SSR).
 
 ### Theme Runtime (`src/theme/`)
-- **What to build:** Dynamic DB-driven URL resolution, template hierarchy, and Vue 3 SSR renderer (`renderThemePage()`) for public site pages using `@newsdify/sdk/ui` components.
+- **What to build:** Core owns DB-driven URL resolution and template selection. If the future sandbox is pursued, executable theme loading and Vue SSR run inside the site sandbox using compatible `@newsdify/sdk/ui` components; core exchanges validated rendering data and results across the bridge. Current rendering is still in-process.
 
 ## CLI (`packages/cli`)
 
@@ -74,7 +84,7 @@ All business logic and platform runtime live in `@newsdify/core`. It must never 
 Everything inside the site directory (any folder passed via `--site` / `SITE_DIR`, defaulting to `./site`) is the designer and developer code space:
 
 - **Themes (`<site-dir>/themes/`):** Pre-bundled Vue 3 SFC themes rendered via SSR using `@newsdify/sdk/ui` components.
-- **Plugins (`<site-dir>/plugins/`):** Pre-bundled single-file ESM plugins (`dist/index.mjs`) with a `plugin.json` manifest, isolated from `NEWSDIFY_SECRET_*` env vars.
+- **Plugins (`<site-dir>/plugins/`):** Pre-bundled single-file ESM plugins (`dist/index.mjs`) with a `plugin.json` manifest, with `NEWSDIFY_SECRET_*` stripped before loading; this alone does not provide sandbox isolation.
 - **Public Static Files (`<site-dir>/public/`):** Root-level static files (e.g. `robots.txt`, `favicon.ico`) served after core/admin/plugin/theme routes and before the public SSR catch-all (with `index: false` and dotfiles ignored).
 - **Site Config & Uploads:** `newsdify.config.json` and uploaded media under `<site-dir>/uploads/`.
 
@@ -84,5 +94,5 @@ User space must only interact with the platform through `@newsdify/sdk` (and `@n
 
 - **Site Scoping:** Each server instance starts with `--site <site-dir>` (default `./site`), loading `newsdify.config.json`, `plugins/`, `themes/`, `public/`, and `uploads/` strictly from that directory. On multi-site hosts, each account simply points `--site` to its own directory (e.g. `/home/alice/my-site`).
 - **Database Isolation:** Each runtime creates its own PostgreSQL connection bound via `NEWSDIFY_DB` to that site's database.
-- **Plugin Isolation:** Before loading any plugin bundle from `<site-dir>/plugins/`, core strips `NEWSDIFY_SECRET_*` from `process.env` and scopes plugin data access by `pluginId` and collection.
+- **Current Plugin Guardrails (not sandbox isolation):** Before loading any plugin bundle from `<site-dir>/plugins/`, core strips `NEWSDIFY_SECRET_*` from `process.env` and scopes plugin data access by `pluginId` and collection.
 - **Error & Reload Isolation:** Hook errors are isolated per `sourceId`, and plugin/theme updates roll out by replacing the site process gracefully after `/ready` passes.

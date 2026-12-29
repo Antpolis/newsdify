@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-25
 
+> **Direction clarification (2026-12-29):** A shared userspace sandbox per site is a future, non-blocking target only. The current administrator-trusted in-process model remains sufficient for MVP deployment and initial usage; this ADR remains applicable. Do not require sandbox implementation or compatibility work until demand or risk justifies it. See [trust model and future direction](../architecture/index.md#plugin-trust--risk-acceptance).
+
 ## Context
 
 Because plugins execute in-process inside a website's Node.js runtime (ADR-001), running raw `npm install` on hosting servers introduces severe supply-chain risks: `postinstall` script execution, deep transitive dependency trees, native `node-gyp` addons, and runtime access to `process.env` secrets.

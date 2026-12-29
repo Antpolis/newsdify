@@ -3,6 +3,8 @@
 - **Status:** Accepted
 - **Date:** 2026-12-25
 
+> **Direction clarification (2026-12-29):** A shared userspace sandbox per site is a future, non-blocking target only. The current administrator-trusted in-process model remains sufficient for MVP deployment and initial usage; this ADR remains applicable. Do not require sandbox implementation or compatibility work until demand or risk justifies it. See [trust model and future direction](../architecture/index.md#plugin-trust--risk-acceptance).
+
 ## Context
 
 Newsdify is a project **rethinking the CMS** on Node.js and TypeScript. We need a plugin architecture that keeps content management simple and extensible while fitting naturally into the Node.js ecosystem and supporting multi-site shared hosting.
