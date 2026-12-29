@@ -89,10 +89,11 @@ jobs:
           chmod 600 "$NEWSDIFY_ENV_FILE"
 
           docker compose -f docker-compose.prod.yml config -q
+          docker compose -f docker-compose.prod.yml up -d --wait postgres
           docker compose -f docker-compose.prod.yml pull app
           docker compose -f docker-compose.prod.yml run --rm app node packages/cli/dist/bin.js db migrate
           docker compose -f docker-compose.prod.yml up -d app
-          docker compose -f docker-compose.prod.yml ps app
+          docker compose -f docker-compose.prod.yml ps
 
       - name: Smoke test public endpoints (anonymous)
         shell: bash
