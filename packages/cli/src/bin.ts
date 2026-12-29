@@ -135,7 +135,13 @@ if (command === "start" || command === "dev") {
     );
   } catch (err: unknown) {
     const rawMessage = err instanceof Error ? err.message : String(err);
-    console.error(sanitizeMessage(rawMessage, secrets));
+    const causeMessage =
+      err instanceof Error && err.cause instanceof Error
+        ? ` (${err.cause.message})`
+        : err instanceof Error && err.cause
+          ? ` (${String(err.cause)})`
+          : "";
+    console.error(sanitizeMessage(`${rawMessage}${causeMessage}`, secrets));
     process.exit(1);
   }
 } else if (command === "plugin" && args[1] === "build") {
