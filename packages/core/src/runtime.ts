@@ -47,6 +47,7 @@ export const RESERVED_CORE_PREFIXES = [
   "/health",
   "/ready",
   "/api/admin",
+  "/api/auth",
   "/admin",
   "/uploads",
   "/themes"
@@ -381,6 +382,10 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     app.use("/api/admin", (_req, res) => {
       res.status(404).json({ error: "Not found" });
     });
+    // Unknown /api/auth/* must always return JSON 404
+    app.use("/api/auth", (_req, res) => {
+      res.status(404).json({ error: "Not found" });
+    });
 
     // Admin SPA static assets and history fallback (degrades gracefully to 404 if absent)
     const rawAdminDistDir =
@@ -593,33 +598,60 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         });
       }
     );
+    let activeDevTheme: LoadedTheme | undefined;
     const resolveTemplateMiddleware = createResolveTemplateMiddleware({
-      getThemeOptions: () =>
-        loadedTheme
+      getThemeOptions: () => {
+        const theme = loadedTheme ?? activeDevTheme;
+        return theme
           ? {
-              theme: loadedTheme.module,
-              themeId: loadedTheme.id,
+              theme: theme.module,
+              themeId: theme.id,
               uiComponents: options?.uiComponents
             }
-          : undefined,
+          : undefined;
+      },
       emitEvent,
       onError: (err, ctx) => {
+        const theme = loadedTheme ?? activeDevTheme;
         log("error", "Theme SSR render failed", {
-          themeId: loadedTheme?.id,
+          themeId: theme?.id,
           path: ctx.requestUrl,
           error: err instanceof Error ? err.message : String(err)
         });
       }
     });
 
-    app.use((req, res, next) => {
+    app.use(async (req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") {
         next();
         return;
       }
-      if (!db || !loadedTheme) {
+      if (!db || (!loadedTheme && !options?.devThemeLoader)) {
         next();
         return;
+      }
+      if (!loadedTheme && options?.devThemeLoader) {
+        try {
+          const mod = await options.devThemeLoader.loadTheme();
+          activeDevTheme = {
+            id: options.devThemeLoader.id,
+            module: mod as LoadedTheme["module"],
+            dir: ""
+          };
+        } catch (err) {
+          log("error", "Dev theme loader failed", {
+            themeId: options.devThemeLoader.id,
+            path: req.path,
+            error: err instanceof Error ? err.message : String(err)
+          });
+          res
+            .status(500)
+            .setHeader("Content-Type", "text/html; charset=utf-8")
+            .send(
+              '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Error</title></head><body><main><h1>500 — Internal Server Error</h1><p>Something went wrong while rendering this page.</p></main></body></html>'
+            );
+          return;
+        }
       }
       publicOnly(req, res, (err) => {
         if (err) {
