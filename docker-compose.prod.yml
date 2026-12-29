@@ -1,15 +1,24 @@
 services:
   app:
     image: ghcr.io/antpolis/newsdify:stable
-    container_name: newsdify-app
     restart: unless-stopped
     env_file:
-      - path: .env.prod
+      - path: ${NEWSDIFY_ENV_FILE:?Set NEWSDIFY_ENV_FILE}
         format: raw
-    ports:
-      - "${NEWSDIFY_PORT:-3000}:3000"
     volumes:
       - newsdify_uploads:/app/site/uploads
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ingress-network
+      traefik.http.routers.newsdify.rule: Host(`newsdify.org`)
+      traefik.http.routers.newsdify.entrypoints: websecure
+      traefik.http.routers.newsdify.tls: "true"
+      traefik.http.routers.newsdify.tls.certresolver: letsencrypt
+      traefik.http.routers.newsdify.service: newsdify
+      traefik.http.services.newsdify.loadbalancer.server.port: "3000"
+    networks:
+      - ingress-network
+      - database-network
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000/health || exit 1"]
       interval: 15s
@@ -17,22 +26,11 @@ services:
       retries: 3
       start_period: 15s
 
-  postgres:
-    image: postgres:16-alpine
-    container_name: newsdify-postgres
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${NEWSDIFY_SECRET_DB_USERNAME:-newsdify}
-      POSTGRES_PASSWORD: ${NEWSDIFY_SECRET_DB_PASSWORD:-newsdify}
-      POSTGRES_DB: ${NEWSDIFY_SECRET_DB_DATABASE:-newsdify}
-    volumes:
-      - newsdify_postgres_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${NEWSDIFY_SECRET_DB_USERNAME:-newsdify} -d ${NEWSDIFY_SECRET_DB_DATABASE:-newsdify}"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
 volumes:
   newsdify_uploads:
-  newsdify_postgres_data:
+
+networks:
+  ingress-network:
+    external: true
+  database-network:
+    external: true
