@@ -569,6 +569,27 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
           total: countRow?.count ?? 0
         };
       },
+      searchPublishedContent: async ({ query, page, perPage }) => {
+        if (!db || !query.trim()) return { items: [], total: 0 };
+        const offset = (page - 1) * perPage;
+        const whereClause = and(
+          eq(contents.status, "published"),
+          eq(contents.type, "article"),
+          sql`${contents.searchVector} @@ plainto_tsquery('simple', ${query})`
+        );
+        const items = await db.db
+          .select()
+          .from(contents)
+          .where(whereClause)
+          .orderBy(desc(contents.published_at))
+          .limit(perPage)
+          .offset(offset);
+        const [countRow] = await db.db
+          .select({ count: sql<number>`count(*)::int` })
+          .from(contents)
+          .where(whereClause);
+        return { items: items as unknown as ContentDto[], total: countRow?.count ?? 0 };
+      },
       listCategories: async () => {
         if (!db) return [];
         const rows = await db.db.select().from(terms).where(eq(terms.taxonomy, "category"));

@@ -150,6 +150,46 @@ function renderSlotTags(entries: string[]): string {
   return entries.map((html) => `  ${html}`).join("\n");
 }
 
+function buildJsonLd(ctx: UiContext): Record<string, unknown> | null {
+  const canonicalUrl = ctx.seo?.canonicalUrl ?? ctx.canonicalUrl;
+
+  if (ctx.kind === "content" && ctx.type === "home") {
+    return {
+      "@context": "https://schema.org",
+      "@type": "WebSite",
+      name: ctx.site.name,
+      ...(ctx.site.description ? { description: ctx.site.description } : {}),
+      ...(canonicalUrl ? { url: canonicalUrl } : {})
+    };
+  }
+
+  if (ctx.kind === "content" && ctx.type === "article" && ctx.data) {
+    const publishedAt = (ctx.data as { publishedAt?: Date | string | null; published_at?: Date | string | null }).publishedAt
+      ?? (ctx.data as { published_at?: Date | string | null }).published_at;
+    return {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: ctx.data.title,
+      ...(ctx.data.excerpt ? { description: ctx.data.excerpt } : {}),
+      ...(publishedAt ? { datePublished: String(publishedAt) } : {}),
+      ...(ctx.seo?.ogImage ? { image: ctx.seo.ogImage } : {}),
+      ...(canonicalUrl ? { url: canonicalUrl } : {})
+    };
+  }
+
+  if (ctx.kind === "term" && ctx.data) {
+    return {
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: ctx.data.name,
+      ...(ctx.data.description ? { description: ctx.data.description } : {}),
+      ...(canonicalUrl ? { url: canonicalUrl } : {})
+    };
+  }
+
+  return null;
+}
+
 function buildHtmlShell(options: {
   bodyHtml: string;
   title: string;
@@ -159,11 +199,18 @@ function buildHtmlShell(options: {
   ogImage?: string;
   ogUrl?: string;
   ogType?: string;
+  canonicalUrl?: string;
+  jsonLd?: Record<string, unknown> | null;
   cssHref: string;
   headCollector?: HeadCollector;
 }): string {
   const metaTags: string[] = [];
 
+  if (options.canonicalUrl) {
+    metaTags.push(
+      `  <link rel="canonical" href="${escapeHtml(options.canonicalUrl)}">`
+    );
+  }
   if (options.description) {
     metaTags.push(
       `  <meta name="description" content="${escapeHtml(options.description)}">`
@@ -196,6 +243,9 @@ function buildHtmlShell(options: {
   }
 
   const metaBlock = metaTags.length > 0 ? `\n${metaTags.join("\n")}` : "";
+  const jsonLdScript = options.jsonLd
+    ? `\n  <script type="application/ld+json">${JSON.stringify(options.jsonLd).replace(/</g, "\\u003c")}</script>`
+    : "";
   const beforeHeadRaw = options.headCollector ? renderSlotTags(options.headCollector.get("beforeHead")) : "";
   const afterHeadRaw = options.headCollector ? renderSlotTags(options.headCollector.get("afterHead")) : "";
   const beforeBodyRaw = options.headCollector ? renderSlotTags(options.headCollector.get("beforeBody")) : "";
@@ -211,7 +261,7 @@ function buildHtmlShell(options: {
 <head>
 ${beforeHead}  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>${escapeHtml(options.title)}</title>${metaBlock}
+  <title>${escapeHtml(options.title)}</title>${metaBlock}${jsonLdScript}
   <link rel="stylesheet" href="${escapeHtml(options.cssHref)}">${afterHead}
 </head>
 <body>
@@ -480,6 +530,7 @@ export async function resolveTemplate(
     const title = ctx.seo?.title ?? siteName;
     const description = ctx.seo?.description ?? ctx.site?.description;
 
+    const canonicalUrl = ctx.seo?.canonicalUrl ?? ctx.canonicalUrl;
     const html = buildHtmlShell({
       bodyHtml,
       title,
@@ -487,8 +538,10 @@ export async function resolveTemplate(
       ogTitle: ctx.seo?.ogTitle ?? title,
       ogDescription: ctx.seo?.ogDescription ?? description,
       ogImage: ctx.seo?.ogImage,
-      ogUrl: ctx.seo?.canonicalUrl ?? ctx.canonicalUrl,
+      ogUrl: canonicalUrl,
       ogType: ctx.seo?.ogType,
+      canonicalUrl,
+      jsonLd: buildJsonLd(ctx),
       cssHref,
       headCollector
     });
