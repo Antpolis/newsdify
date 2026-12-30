@@ -30,13 +30,20 @@ Do not create speculative bridge infrastructure, require runner experiments, or 
 - **Standard Middleware:** `express.json()` and `cookie-parser` (`req.cookies`).
 - **Route Order:**
   1. Static uploads (`/uploads/*`)
-  2. API controllers (`/health`, `/ready`, `/api/auth/*`, `/api/admin/*`)
-  3. Unknown `/api/admin/*` → JSON `404`
-  4. Admin SPA static assets (`/admin/assets/*`) and SPA fallback (`/admin`, `/admin/*` → `dist/ui/index.html`)
-  5. Plugin routes
-  6. Theme assets (`/themes/:themeId/*`)
-  7. Site root static files (`<site-dir>/public/*`, `index: false`, `fallthrough: true`, dotfiles ignored)
-  8. Dynamic public-site Vue 3 SSR catch-all
+  2. Module Admin API sub-routes (`moduleAdminRouter` at `/api/admin/modules/:moduleId/*`, CSRF + auth + `isModuleEnabled` gated)
+  3. API controllers (`/health`, `/ready`, `/api/auth/*`, `/api/admin/*` including `ModulesController` at `GET /api/admin/modules` and `PATCH /api/admin/modules/:id`)
+  4. Unknown `/api/admin/*` → JSON `404`
+  5. Admin SPA static assets (`/admin/assets/*`) and SPA fallback (`/admin`, `/admin/*` → `dist/ui/index.html`)
+  6. Plugin routes
+  7. Theme assets (`/themes/:themeId/*`)
+  8. Site root static files (`<site-dir>/public/*`, `index: false`, `fallthrough: true`, dotfiles ignored)
+  9. Core module root public routes (`modulePublicRouter`, live-gated by `isModuleEnabled`, rejecting reserved core prefixes)
+  10. Dynamic public-site Vue 3 SSR catch-all (with `public.context.resolved`, `public.seo.meta`, `public.json_ld`, `public.head.tags`, `public.html.lang` filter hooks)
+
+### Core Modules (`src/modules/` & `src/ui/modules/`)
+- **Static Registry:** Built-in modules are registered in `src/modules/index.ts` (`BUILT_IN_MODULES`) and bundled into `dist/index.js` by Vite. Module Admin UI slots are registered in `src/ui/modules/index.ts` (`ADMIN_UI_MODULES`) and bundled into `dist/ui/`.
+- **Activation Precedence (`ModuleManager`):** `newsdify.config.json` explicit boolean (`source: "config"`, `lockedByConfig: true`, `409 Conflict` on toggle) > `settings` table (`namespace: "modules"`, `source: "settings"`) > `false` (`source: "default"`). No per-module `defaultEnabled`.
+- **Live Gating & Error Isolation:** Modules initialize once at boot (`runtime.bootModules()`); routes, events, filters, and public middlewares are gated in-memory via `moduleManager.isModuleEnabled(id)` and isolated into `runtime.moduleErrors` on failure.
 
 ### Configuration & Secrets
 - **`ConfigService` (`src/service/config.service.ts`):** Loads `.env` via `dotenv` (`^16.4.7`) and resolves keys by namespace with strict precedence:

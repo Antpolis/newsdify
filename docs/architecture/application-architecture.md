@@ -17,7 +17,7 @@ The sandbox is not implemented, not required for current features, and not a dep
 All business logic and platform runtime live in `@newsdify/core`. It must never import `@newsdify/sdk` or `@newsdify/cli` (enforced by ESLint `no-restricted-imports`).
 
 ### API Controllers (`src/controllers/api/`)
-- **What to build:** REST API controllers that return **JSON or XML** output, decorated with `@Controller(...)` from `@tsed/di` / `@tsed/platform-http` (e.g. `AuthController` at `/api/auth/*`, `ContentController`, `MediaController`, `TermController`, `MetaController`, `HealthController`).
+- **What to build:** REST API controllers that return **JSON or XML** output, decorated with `@Controller(...)` from `@tsed/di` / `@tsed/platform-http` (e.g. `AuthController` at `/api/auth/*`, `ContentController`, `MediaController`, `TermController`, `MetaController`, `ModulesController`, `HealthController`).
 - **How to develop:** Keep controllers thin — parse/validate HTTP input, check auth/RBAC, delegate work to services or repositories, and return JSON/XML responses.
 - **Constraints:** Auth routes live under `/api/auth/*` (not `/api/admin/auth`). Never put raw SQL or business logic in controllers.
 
@@ -54,6 +54,12 @@ All business logic and platform runtime live in `@newsdify/core`. It must never 
 ### Utilities (`src/ulti/`)
 - **What to build:** Plain, stateless helper functions named `<name>.ulti.ts` (e.g. `password.ulti.ts`).
 - **Constraints:** Prefer standard libraries (`cookie-parser`, `uuid`, `dotenv`) over writing custom helpers.
+
+### Core Modules (`src/modules/` & `src/ui/modules/`)
+- **What to build:** First-party built-in publishing modules (such as SEO and Multi-Lang) that compile directly with `@newsdify/core` and register statically in `src/modules/index.ts` (`BUILT_IN_MODULES`). Module Admin UI components, routes, nav links, and editor/settings panels live in `src/ui/modules/<id>/` and register in `src/ui/modules/index.ts` (`ADMIN_UI_MODULES`).
+- **How to develop:** Implement `CoreModuleDefinition` (`id`, `name`, `version`, `description`, `setup(ctx)`). Core modules may directly import `@newsdify/core` repositories, Drizzle schemas, services, hooks, and utilities.
+- **Activation & Gating:** All core modules default to disabled (`false`, no `defaultEnabled` flag). `ModuleManager` (`src/modules/module-manager.ts`) enforces strict precedence: `newsdify.config.json` (`modules.<id>.enabled` explicit boolean → `lockedByConfig: true`, read-only UI toggle, `409 Conflict` on API toggle) > Admin Settings (`settings` table, `namespace: "modules"`, used when config omits or sets `undefined`/`null`) > `false`. Modules boot once and are live-gated via `isModuleEnabled(id)` without restarting the server.
+- **Constraints:** Core modules must never import `@newsdify/sdk` or `@newsdify/cli`. All Admin UI code remains under `packages/core/src/ui/`. Reserved core prefixes cannot be shadowed by module public routes.
 
 ### Admin UI (`src/ui/`)
 - **What to build:** Client-side Vue 3 SPA (`vue-router`) served by Express at `/admin/*` with boot loading (`index.html` fallback) and route-navigation loading bar (`isNavigating` in `router.ts`).

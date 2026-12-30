@@ -26,6 +26,7 @@ Hosting Supervisor (provisioning, health checks, reload, rollback)
   v
 Website Runtime — Node.js / Express.js (1 process per site)
   |-- Core: @newsdify/core (HTTP, config, secrets, data, error isolation)
+  |   `-- Core Modules: packages/core/src/modules/* (compiled with core, gated by ModuleManager)
   |-- Contract: @newsdify/sdk (PluginContext, definePlugin)
   |-- Site Plugins: site/plugins/* (pre-bundled, manifest-scoped)
   v
@@ -81,7 +82,7 @@ The current execution decisions in [ADR-001](../adr/ADR-001-in-process-plugin-ar
 | **CLI** | `newsdify` (`@newsdify/cli`) | `start`, `dev`, `plugin build` |
 | **Deployment** | Read-only core + `SITE_DIR` | Same contract for shared hosting, Docker, and self-hosting |
 
-See [data-architecture.md](data-architecture.md) for the base PostgreSQL schema, and [ADR-001](adr/ADR-001-in-process-plugin-architecture.md), [ADR-002](adr/ADR-002-plugin-packaging-and-supply-chain-security.md), and [ADR-003](adr/ADR-003-controlled-routing-and-vue-themes.md) for the full decision records.
+See [data-architecture.md](data-architecture.md) for the base PostgreSQL schema, and [ADR-001](../adr/ADR-001-in-process-plugin-architecture.md), [ADR-002](../adr/ADR-002-plugin-packaging-and-supply-chain-security.md), [ADR-003](../adr/ADR-003-controlled-routing-and-vue-themes.md), [ADR-004](../adr/ADR-004-session-decisions-userspace-trust-and-future-isolation.md), and [ADR-005](../adr/ADR-005-core-module-architecture.md) for the full decision records.
 
 ---
 
@@ -101,8 +102,10 @@ newsdify/
 │   │   └── src/index.ts              # Types, PluginContext, definePlugin()
 │   ├── core/                         # @newsdify/core — Express.js website runtime
 │   │   └── src/
-│   │       ├── interfaces/           # Server & config interfaces (SiteConfig, DatabaseConfig, StartServerOptions)
-│   │       ├── runtime.ts            # Plugin loader, events, filters, routes, error isolation
+│   │       ├── interfaces/           # Server & config interfaces (SiteConfig, DatabaseConfig, CoreModuleDefinition)
+│   │       ├── modules/              # Built-in core modules (static BUILT_IN_MODULES registry & ModuleManager)
+│   │       ├── ui/                   # Admin Vue 3 SPA (includes ui/modules/<id>/ for module Admin UI)
+│   │       ├── runtime.ts            # Plugin & module loader, events, filters, routes, error isolation
 │   │       ├── data.ts               # Scoped data store enforcing plugin.json permissions
 │   │       ├── secrets.ts            # Strips NEWSDIFY_SECRET_* from process.env at boot
 │   │       ├── server.ts             # startWebsiteServer() entrypoint & graceful shutdown
