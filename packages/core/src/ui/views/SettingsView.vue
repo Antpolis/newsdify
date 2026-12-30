@@ -1,6 +1,14 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref } from "vue";
 import { apiFetch, ApiError } from "../api";
+import { authState } from "../auth";
+import {
+  getEnabledSettingsPanels,
+  loadModules,
+  moduleStore,
+  toggleModule,
+  type AdminModuleState
+} from "../modules";
 
 interface SiteSettings {
   siteName: string | null;
@@ -25,6 +33,43 @@ const siteDescription = ref("");
 const homePageId = ref("");
 const pages = ref<PageSummary[]>([]);
 
+const moduleError = ref<string | null>(null);
+const moduleMessage = ref<string | null>(null);
+const togglingModuleId = ref<string | null>(null);
+const isAdmin = computed(() => authState.user?.role === "admin");
+const moduleSettingsPanels = computed(() => getEnabledSettingsPanels());
+
+function formatToggleError(err: unknown): string {
+  if (err instanceof ApiError) {
+    if (err.status === 409) {
+      return "This module is managed by newsdify.config.json and cannot be toggled here.";
+    }
+    if (err.status === 403) {
+      return "Only administrators can enable or disable core modules.";
+    }
+    if (err.status === 503) {
+      return "Database is unavailable. Module changes cannot be persisted right now.";
+    }
+    return err.message;
+  }
+  return "Failed to update module state";
+}
+
+async function handleToggleModule(mod: AdminModuleState) {
+  if (mod.lockedByConfig || !isAdmin.value || togglingModuleId.value) return;
+  togglingModuleId.value = mod.id;
+  moduleError.value = null;
+  moduleMessage.value = null;
+  try {
+    const updated = await toggleModule(mod.id, !mod.enabled);
+    moduleMessage.value = `${updated.name} ${updated.enabled ? "enabled" : "disabled"}.`;
+  } catch (err) {
+    moduleError.value = formatToggleError(err);
+  } finally {
+    togglingModuleId.value = null;
+  }
+}
+
 async function loadData() {
   loading.value = true;
   error.value = null;
@@ -39,6 +84,7 @@ async function loadData() {
     siteDescription.value = settings.siteDescription ?? "";
     homePageId.value = settings.homePageId ?? "";
     pages.value = contentsRes.contents ?? contentsRes.items ?? [];
+    await loadModules();
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to load settings";
   } finally {
@@ -111,6 +157,66 @@ onMounted(loadData);
         </button>
       </div>
     </form>
+
+    <section class="card modules-section">
+      <div class="modules-header">
+        <h2>Core Modules</h2>
+        <p class="muted">
+          Enable or disable built-in modules. Modules configured in
+          <code>newsdify.config.json</code> are locked and read-only.
+        </p>
+      </div>
+
+      <div v-if="moduleStore.error" class="alert alert-error">{{ moduleStore.error }}</div>
+      <div v-if="moduleError" class="alert alert-error">{{ moduleError }}</div>
+      <div v-if="moduleMessage" class="alert alert-success">{{ moduleMessage }}</div>
+
+      <p v-if="moduleStore.loading && !moduleStore.initialized" class="muted">
+        Loading core modules…
+      </p>
+      <p v-else-if="moduleStore.modules.length === 0" class="muted">
+        No core modules registered.
+      </p>
+
+      <ul v-else class="module-list">
+        <li v-for="mod in moduleStore.modules" :key="mod.id" class="module-item">
+          <div class="module-info">
+            <div class="module-title-row">
+              <strong>{{ mod.name }}</strong>
+              <span class="module-id">{{ mod.id }}</span>
+              <span class="module-version">v{{ mod.version }}</span>
+              <span :class="['badge', mod.enabled ? 'badge-enabled' : 'badge-disabled']">
+                {{ mod.enabled ? "Enabled" : "Disabled" }}
+              </span>
+              <span class="badge badge-source">{{ mod.source }}</span>
+            </div>
+            <p class="module-desc muted">{{ mod.description }}</p>
+            <p v-if="mod.lockedByConfig" class="module-lock-note">
+              Managed by newsdify.config.json
+            </p>
+          </div>
+          <label class="module-toggle">
+            <input
+              type="checkbox"
+              :checked="mod.enabled"
+              :disabled="mod.lockedByConfig || !isAdmin || togglingModuleId === mod.id"
+              :aria-label="`Toggle ${mod.name} module`"
+              @change="handleToggleModule(mod)"
+            />
+            <span>{{ mod.enabled ? "On" : "Off" }}</span>
+          </label>
+        </li>
+      </ul>
+    </section>
+
+    <section
+      v-for="panel in moduleSettingsPanels"
+      :key="`${panel.moduleId}-${panel.id}`"
+      class="card modules-section"
+    >
+      <h2>{{ panel.title }}</h2>
+      <component :is="panel.component" />
+    </section>
   </section>
 </template>
 
@@ -142,5 +248,99 @@ onMounted(loadData);
 .alert-success {
   background: #dcfce7;
   color: #166534;
+}
+
+.modules-section {
+  max-width: 720px;
+  margin-top: 1.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.modules-header h2 {
+  margin: 0 0 0.25rem;
+  font-size: 1.15rem;
+}
+
+.modules-header p {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.module-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.module-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+}
+
+.module-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.module-id,
+.module-version {
+  font-size: 0.8rem;
+  color: #64748b;
+  font-family: monospace;
+}
+
+.module-desc {
+  margin: 0.25rem 0 0;
+  font-size: 0.9rem;
+}
+
+.module-lock-note {
+  margin: 0.35rem 0 0;
+  font-size: 0.8rem;
+  color: #92400e;
+}
+
+.module-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.badge {
+  display: inline-block;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+
+.badge-enabled {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.badge-disabled {
+  background: #f1f5f9;
+  color: #475569;
+}
+
+.badge-source {
+  background: #eff6ff;
+  color: #1d4ed8;
 }
 </style>

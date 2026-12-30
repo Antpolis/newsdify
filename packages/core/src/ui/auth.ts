@@ -1,5 +1,6 @@
 import { reactive } from "vue";
 import { apiFetch, ApiError } from "./api";
+import { clearModules, loadModules } from "./modules/store";
 
 export interface AdminUser {
   id: string;
@@ -24,6 +25,11 @@ export async function loadSession(): Promise<AdminUser | null> {
     authState.user = data.user;
     authState.permissions = data.permissions ?? [];
     authState.initialized = true;
+    if (isAdminOrEditor()) {
+      await loadModules();
+    } else {
+      clearModules();
+    }
     return data.user;
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
@@ -34,6 +40,7 @@ export async function loadSession(): Promise<AdminUser | null> {
     }
     authState.user = null;
     authState.permissions = [];
+    clearModules();
     authState.initialized = true;
     return null;
   }
@@ -55,6 +62,7 @@ export async function logout(): Promise<void> {
   } finally {
     authState.user = null;
     authState.permissions = [];
+    clearModules();
   }
 }
 
