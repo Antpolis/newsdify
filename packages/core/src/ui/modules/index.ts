@@ -1,5 +1,6 @@
 import type { Component } from "vue";
 import type { RouteRecordRaw } from "vue-router";
+import { seoAdminUiModule } from "./seo";
 import { isModuleEnabled } from "./store";
 
 export interface AdminUiNavItem {
@@ -24,7 +25,7 @@ export interface AdminUiModuleDefinition {
   termEditorPanels?: AdminUiPanel[];
 }
 
-export const ADMIN_UI_MODULES: readonly AdminUiModuleDefinition[] = [];
+export const ADMIN_UI_MODULES: readonly AdminUiModuleDefinition[] = [seoAdminUiModule];
 
 function sortByOrder<T extends { order?: number }>(items: T[]): T[] {
   return [...items].sort((a, b) => (a.order ?? 10) - (b.order ?? 10));
