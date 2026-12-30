@@ -64,7 +64,7 @@ See [docs/project-layout.md](docs/project-layout.md) for the full workspace and 
 
 - **`spec/<id>`** (e.g. `spec/SPEC-001`): Main worktree branch for a spec/milestone.
 - **`issue/<id>`** (e.g. `issue/1`): Task branch for an individual GitHub issue; opens PR and merges into its parent `spec/<id>` worktree branch.
-- **`spec/<id>` → `master`:** Once the spec is verified, the `spec/<id>` worktree branch merges into `master`.
+- **`spec/<id>` → `stable`:** Once the spec is verified, the `spec/<id>` worktree branch merges into `stable` (the default main branch).
 - **`dev`:** Shared integration branch used for development and UAT.
 
 ## Model Selection by Workload
