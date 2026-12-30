@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { computed } from "vue";
 import { useRouter } from "vue-router";
 import { authState, logout } from "./auth";
+import { getEnabledNavItems } from "./modules";
 import { isNavigating } from "./router";
 
 const router = useRouter();
+const moduleNavItems = computed(() => getEnabledNavItems());
 
 async function handleLogout() {
   await logout();
@@ -23,6 +26,13 @@ async function handleLogout() {
           <router-link to="/contents">Contents</router-link>
           <router-link to="/terms">Terms</router-link>
           <router-link to="/media">Media</router-link>
+          <router-link
+            v-for="item in moduleNavItems"
+            :key="`${item.moduleId}-${item.to}`"
+            :to="item.to"
+          >
+            {{ item.label }}
+          </router-link>
           <router-link to="/settings">Settings</router-link>
           <router-link to="/setup">Setup</router-link>
         </nav>

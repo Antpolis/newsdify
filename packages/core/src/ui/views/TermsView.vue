@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { apiFetch, ApiError } from "../api";
 import { isAdminOrEditor } from "../auth";
+import { getEnabledTermEditorPanels } from "../modules";
 
 interface TermItem {
   id: string;
@@ -34,6 +35,7 @@ const parentId = ref("");
 const coverMediaId = ref("");
 
 const canMutate = computed(() => isAdminOrEditor());
+const termEditorPanels = computed(() => getEnabledTermEditorPanels());
 
 async function loadData() {
   loading.value = true;
@@ -201,6 +203,22 @@ onMounted(loadData);
         <div class="form-group">
           <label for="t-desc">Description</label>
           <input id="t-desc" v-model="description" type="text" />
+        </div>
+
+        <div
+          v-for="panel in termEditorPanels"
+          :key="`${panel.moduleId}-${panel.id}`"
+          class="form-group"
+        >
+          <label>{{ panel.title }}</label>
+          <component
+            :is="panel.component"
+            :term-id="editingId"
+            :taxonomy="activeTaxonomy"
+            :name="name"
+            :slug="slug"
+            :read-only="!canMutate"
+          />
         </div>
 
         <div class="actions">

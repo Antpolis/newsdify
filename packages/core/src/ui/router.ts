@@ -1,6 +1,7 @@
 import { ref } from "vue";
 import { createRouter, createWebHistory } from "vue-router";
 import { authState, loadSession } from "./auth";
+import { getAllModuleRoutes, isModuleEnabled } from "./modules";
 import LoginView from "./views/LoginView.vue";
 import SetupView from "./views/SetupView.vue";
 import DashboardView from "./views/DashboardView.vue";
@@ -21,7 +22,8 @@ export const router = createRouter({
     { path: "/contents/:id", name: "content-edit", component: ContentEditorView },
     { path: "/terms", name: "terms", component: TermsView },
     { path: "/media", name: "media", component: MediaView },
-    { path: "/settings", name: "settings", component: SettingsView }
+    { path: "/settings", name: "settings", component: SettingsView },
+    ...getAllModuleRoutes()
   ]
 });
 
@@ -40,6 +42,9 @@ router.beforeEach(async (to) => {
   }
   if (!authState.user) {
     return { name: "login", query: { redirect: to.fullPath } };
+  }
+  if (typeof to.meta.moduleId === "string" && !isModuleEnabled(to.meta.moduleId)) {
+    return { name: "dashboard" };
   }
   return true;
 });
