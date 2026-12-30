@@ -14,6 +14,8 @@ export const contents = pgTable(
   {
     id: uuid("id").primaryKey(),
     type: text("type").notNull(),
+    locale: text("locale").notNull(),
+    translationGroupId: uuid("translation_group_id"),
     slug: text("slug").notNull(),
     title: text("title").notNull(),
     excerpt: text("excerpt").notNull(),
@@ -31,8 +33,9 @@ export const contents = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull()
   },
   (table) => [
-    unique("contents_type_slug_unique").on(table.type, table.slug),
+    unique("contents_type_locale_slug_unique").on(table.type, table.locale, table.slug),
     index("idx_contents_search").using("gin", table.searchVector),
-    index("idx_contents_status_published").on(table.type, table.status, table.publishedAt.desc())
+    index("idx_contents_status_published").on(table.type, table.locale, table.status, table.publishedAt.desc()),
+    index("idx_contents_translation_group").on(table.translationGroupId)
   ]
 );

@@ -13,6 +13,8 @@ export interface ContentMediaDto extends MediaDto {
 export interface ContentDto {
   id: string;
   type: string;
+  locale: string;
+  translationGroupId: string | null;
   slug: string;
   title: string;
   excerpt: string;

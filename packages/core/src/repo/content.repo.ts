@@ -57,6 +57,8 @@ export interface ContentMediaInput {
 
 export interface ListContentsQuery {
   type?: string;
+  locale?: string;
+  translationGroupId?: string;
   status?: string;
   termId?: string;
   q?: string;
@@ -64,6 +66,8 @@ export interface ListContentsQuery {
 
 export interface CreateContentInput {
   type?: string;
+  locale?: string;
+  translationGroupId?: string | null;
   title?: string;
   slug?: string;
   excerpt?: string | null;
@@ -79,6 +83,8 @@ export interface CreateContentInput {
 
 export interface UpdateContentInput {
   type?: string;
+  locale?: string;
+  translationGroupId?: string | null;
   title?: string;
   slug?: string;
   excerpt?: string | null;
@@ -152,6 +158,8 @@ function serializeContent(
   return {
     id: row.id,
     type: row.type,
+    locale: row.locale,
+    translationGroupId: row.translationGroupId,
     slug: row.slug,
     title: row.title,
     excerpt: row.excerpt,
@@ -390,6 +398,12 @@ export class ContentService extends BaseRepository<ContentDto> {
     if (query.type) {
       conditions.push(eq(contents.type, query.type));
     }
+    if (query.locale) {
+      conditions.push(eq(contents.locale, query.locale));
+    }
+    if (query.translationGroupId) {
+      conditions.push(eq(contents.translationGroupId, query.translationGroupId));
+    }
     if (query.status) {
       conditions.push(eq(contents.status, query.status));
     }
@@ -428,6 +442,10 @@ export class ContentService extends BaseRepository<ContentDto> {
     return rows.map((row) =>
       serializeContent(row, termsMap.get(row.id) ?? [], mediaMap.get(row.id) ?? [])
     );
+  }
+
+  async findByTranslationGroupId(groupId: string): Promise<ContentDto[]> {
+    return this.listContents({ translationGroupId: groupId });
   }
 
   async getContentRowById(id: string): Promise<typeof contents.$inferSelect> {
@@ -523,6 +541,12 @@ export class ContentService extends BaseRepository<ContentDto> {
       payload = await this.applyFilters(CONTENT_BEFORE_CREATE_FILTER, payload);
     }
 
+    const locale = typeof input.locale === "string" && input.locale.trim() ? input.locale.trim() : "en-US";
+    const translationGroupId =
+      input.translationGroupId === undefined || input.translationGroupId === null || input.translationGroupId === ""
+        ? null
+        : input.translationGroupId;
+
     const now = new Date();
     const id = randomUUID();
     const publishedAt =
@@ -540,6 +564,8 @@ export class ContentService extends BaseRepository<ContentDto> {
           .values({
             id,
             type: payload.type,
+            locale,
+            translationGroupId,
             slug: payload.slug,
             title: payload.title,
             excerpt: payload.excerpt ?? "",
@@ -681,6 +707,15 @@ export class ContentService extends BaseRepository<ContentDto> {
       patchPayload = await this.applyFilters(CONTENT_BEFORE_UPDATE_FILTER, patchPayload);
     }
 
+    const nextLocale =
+      input.locale !== undefined && input.locale.trim() ? input.locale.trim() : existing.locale;
+    const nextTranslationGroupId =
+      input.translationGroupId !== undefined
+        ? input.translationGroupId === null || input.translationGroupId === ""
+          ? null
+          : input.translationGroupId
+        : existing.translationGroupId;
+
     const now = new Date();
     const resolvedStatus = patchPayload.status ?? nextStatus;
     const publishedAt =
@@ -697,6 +732,8 @@ export class ContentService extends BaseRepository<ContentDto> {
           .update(contents)
           .set({
             type: patchPayload.type ?? nextType,
+            locale: nextLocale,
+            translationGroupId: nextTranslationGroupId,
             slug: patchPayload.slug ?? nextSlug,
             title: patchPayload.title ?? nextTitle,
             excerpt: patchPayload.excerpt ?? nextExcerpt,
