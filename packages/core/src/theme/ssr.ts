@@ -96,24 +96,48 @@ async function resolveHtmlLang(
   ctx: UiContext,
   applyFilters?: SsrApplyFilters
 ): Promise<string> {
+  const fallback =
+    typeof ctx.locale === "string" && ctx.locale.trim().length > 0
+      ? ctx.locale.trim()
+      : "en";
   if (!applyFilters) {
-    return "en";
+    return fallback;
   }
   try {
     const result = await applyFilters<{ lang: string; ctx: UiContext }>("public.html.lang", {
-      lang: "en",
+      lang: fallback,
       ctx
     });
     const raw = result && typeof result.lang === "string" ? result.lang.trim() : "";
-    return raw.length > 0 ? raw : "en";
+    return raw.length > 0 ? raw : fallback;
   } catch {
-    return "en";
+    return fallback;
+  }
+}
+
+async function resolveHtmlDir(
+  ctx: UiContext,
+  applyFilters?: SsrApplyFilters
+): Promise<"ltr" | "rtl"> {
+  const fallback: "ltr" | "rtl" = ctx.dir === "rtl" ? "rtl" : "ltr";
+  if (!applyFilters) {
+    return fallback;
+  }
+  try {
+    const result = await applyFilters<{ dir: string; ctx: UiContext }>("public.html.dir", {
+      dir: fallback,
+      ctx
+    });
+    return result && result.dir === "rtl" ? "rtl" : result && result.dir === "ltr" ? "ltr" : fallback;
+  } catch {
+    return fallback;
   }
 }
 
 function buildHtmlShell(options: {
   bodyHtml: string;
   lang: string;
+  dir: "ltr" | "rtl";
   title: string;
   description?: string;
   robots?: string;
@@ -185,7 +209,7 @@ function buildHtmlShell(options: {
   const afterBody = afterBodyRaw ? `\n${afterBodyRaw}` : "";
 
   return `<!DOCTYPE html>
-<html lang="${escapeHtml(options.lang)}">
+<html lang="${escapeHtml(options.lang)}" dir="${escapeHtml(options.dir)}">
 <head>
 ${beforeHead}  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -198,9 +222,9 @@ ${beforeBody}${options.bodyHtml}${afterBody}
 </html>`;
 }
 
-function buildDefault404Html(siteName: string, lang = "en"): string {
+function buildDefault404Html(siteName: string, lang = "en", dir: "ltr" | "rtl" = "ltr"): string {
   return `<!DOCTYPE html>
-<html lang="${escapeHtml(lang)}">
+<html lang="${escapeHtml(lang)}" dir="${escapeHtml(dir)}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -216,9 +240,9 @@ function buildDefault404Html(siteName: string, lang = "en"): string {
 </html>`;
 }
 
-function buildSafe500Html(siteName: string, lang = "en"): string {
+function buildSafe500Html(siteName: string, lang = "en", dir: "ltr" | "rtl" = "ltr"): string {
   return `<!DOCTYPE html>
-<html lang="${escapeHtml(lang)}">
+<html lang="${escapeHtml(lang)}" dir="${escapeHtml(dir)}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -264,18 +288,19 @@ export async function resolveTemplate(
   const template = templateName ? theme.templates[templateName] : undefined;
 
   const htmlLang = await resolveHtmlLang(ctx, options.applyFilters);
+  const htmlDir = await resolveHtmlDir(ctx, options.applyFilters);
 
   if (!template) {
     if (ctx.kind === "not_found") {
       return {
         statusCode: ctx.statusCode ?? 404,
-        html: buildDefault404Html(siteName, htmlLang),
+        html: buildDefault404Html(siteName, htmlLang, htmlDir),
         templateName: null
       };
     }
     return {
       statusCode: 500,
-      html: buildSafe500Html(siteName, htmlLang),
+      html: buildSafe500Html(siteName, htmlLang, htmlDir),
       templateName: null
     };
   }
@@ -395,6 +420,7 @@ export async function resolveTemplate(
     const html = buildHtmlShell({
       bodyHtml,
       lang: htmlLang,
+      dir: htmlDir,
       title,
       description,
       robots: seo.robots,
@@ -417,7 +443,7 @@ export async function resolveTemplate(
   } catch (error) {
     return {
       statusCode: 500,
-      html: buildSafe500Html(siteName, htmlLang),
+      html: buildSafe500Html(siteName, htmlLang, htmlDir),
       templateName,
       error
     };

@@ -25,6 +25,14 @@ export interface UiRedirectTarget {
   statusCode: number;
 }
 
+export interface UiLocaleSwitcherItem {
+  code: string;
+  label: string;
+  dir: "ltr" | "rtl";
+  url: string;
+  isCurrent: boolean;
+}
+
 export interface UiSeoMeta {
   title?: string;
   description?: string;
@@ -46,6 +54,10 @@ export interface BaseUiContext<TData = unknown> {
   site: UiSiteInfo;
   seo: UiSeoMeta;
   categories: TermDto[];
+  locale?: string;
+  dir?: "ltr" | "rtl";
+  locales?: UiLocaleSwitcherItem[];
+  translations?: Record<string, string>;
   data: TData;
 }
 

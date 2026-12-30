@@ -1,6 +1,7 @@
 import type { CoreModuleContext, CoreModuleDefinition } from "../../interfaces/index.js";
 import { registerMultiLangAdminRoutes } from "./admin-routes.js";
 import { resolveLocaleFromPath, type LocaleRoutePayload } from "./routing.js";
+import { registerMultiLangSsrHooks } from "./ssr-hooks.js";
 import { MultiLangStorage } from "./storage.js";
 
 export const multilangModule: CoreModuleDefinition = {
@@ -15,6 +16,7 @@ export const multilangModule: CoreModuleDefinition = {
       ctx.services.register("multilang.storage", storage);
     }
     registerMultiLangAdminRoutes(ctx, storage);
+    registerMultiLangSsrHooks(ctx, storage);
 
     ctx.filters.add<LocaleRoutePayload>(
       "public.route.resolve_locale",
@@ -40,4 +42,5 @@ export const multilangModule: CoreModuleDefinition = {
 export * from "./types.js";
 export * from "./validation.js";
 export * from "./routing.js";
+export * from "./ssr-hooks.js";
 export { MultiLangStorage, mergeMultiLangSettings } from "./storage.js";
