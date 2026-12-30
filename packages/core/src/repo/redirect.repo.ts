@@ -1,5 +1,5 @@
 import { Inject, Service } from "@tsed/di";
-import { eq } from "drizzle-orm";
+import { asc, count, eq, ilike, or } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import { NEWSDIFY_DB, type NewsdifyDatabase } from "../db/client.ts";
 import { redirects } from "../db/schema/redirects.ts";
@@ -90,5 +90,46 @@ export class RedirectRepository extends BaseRepository<RedirectRecord> {
       .where(eq(redirects.fromPath, normalized))
       .limit(1);
     return row ?? null;
+  }
+
+  async list(options?: { search?: string; page?: number; perPage?: number }): Promise<{
+    items: RedirectRecord[];
+    pagination: { page: number; perPage: number; total: number; totalPages: number };
+  }> {
+    const page = Math.max(1, Math.floor(options?.page ?? 1));
+    const perPage = Math.min(100, Math.max(1, Math.floor(options?.perPage ?? 25)));
+    const search = options?.search?.trim();
+
+    const whereClause = search
+      ? or(ilike(redirects.fromPath, `%${search}%`), ilike(redirects.toPath, `%${search}%`))
+      : undefined;
+
+    const [{ value: totalRaw }] = await this.db
+      .select({ value: count() })
+      .from(redirects)
+      .where(whereClause);
+    const total = Number(totalRaw ?? 0);
+
+    const items = await this.db
+      .select()
+      .from(redirects)
+      .where(whereClause)
+      .orderBy(asc(redirects.fromPath))
+      .limit(perPage)
+      .offset((page - 1) * perPage);
+
+    return {
+      items,
+      pagination: {
+        page,
+        perPage,
+        total,
+        totalPages: Math.max(1, Math.ceil(total / perPage))
+      }
+    };
+  }
+
+  async listAll(): Promise<RedirectRecord[]> {
+    return this.db.select().from(redirects).orderBy(asc(redirects.fromPath));
   }
 }
