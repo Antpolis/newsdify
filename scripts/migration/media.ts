@@ -30,8 +30,14 @@ export function extractImageUrls(html: string): string[] {
   let match: RegExpExecArray | null;
   while ((match = IMG_SRC_REGEX.exec(html)) !== null) {
     const raw = (match[1] ?? match[2] ?? "").trim();
-    if (raw) {
-      urls.add(raw);
+    if (!raw) continue;
+    try {
+      const parsed = new URL(raw);
+      if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+        urls.add(raw);
+      }
+    } catch {
+      // Skip malformed non-HTTP URLs (e.g., stringified Python dicts)
     }
   }
   return Array.from(urls);

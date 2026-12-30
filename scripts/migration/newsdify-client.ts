@@ -88,24 +88,50 @@ export class NewsdifyClient {
       payload = JSON.stringify(body);
     }
 
-    const res = await fetch(url, {
-      method,
-      headers,
-      body: payload,
-    });
-    this.captureCookies(res);
+    const retryStatuses = new Set([429, 502, 503, 504]);
+    const retryDelaysMs = [1000, 2000, 4000];
+    const maxAttempts = retryDelaysMs.length + 1;
 
-    let data: unknown = null;
-    const text = await res.text();
-    if (text) {
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      let res: Response;
       try {
-        data = JSON.parse(text);
-      } catch {
-        data = text;
+        res = await fetch(url, {
+          method,
+          headers,
+          body: payload,
+        });
+      } catch (err) {
+        lastError = err;
+        if (attempt < maxAttempts) {
+          await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt - 1]));
+          continue;
+        }
+        throw lastError;
       }
+
+      if (retryStatuses.has(res.status) && attempt < maxAttempts) {
+        await res.text().catch(() => "");
+        await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt - 1]));
+        continue;
+      }
+
+      this.captureCookies(res);
+
+      let data: unknown = null;
+      const text = await res.text();
+      if (text) {
+        try {
+          data = JSON.parse(text);
+        } catch {
+          data = text;
+        }
+      }
+
+      return { status: res.status, data: data as T };
     }
 
-    return { status: res.status, data: data as T };
+    throw lastError ?? new Error(`Request failed after ${maxAttempts} attempts`);
   }
 
   get<T>(apiPath: string): Promise<NewsdifyResponse<T>> {
