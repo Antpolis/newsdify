@@ -304,4 +304,47 @@ describe("public-queries", () => {
     assert.deepEqual(await findTermByTaxonomyAndSlug(db, "category", "news"), cat);
     assert.deepEqual(await listCategories(db), [cat]);
   });
+
+  it("prefixes relative media.path with /uploads/ without double-prefixing", async () => {
+    const makeRow = (id: string, coverMediaId: string) => ({
+      id,
+      type: "article",
+      slug: `post-${id}`,
+      title: `Post ${id}`,
+      excerpt: "",
+      body: "",
+      bodyText: "",
+      status: "published",
+      authorId: null,
+      coverMediaId,
+      publishedAt: now,
+      createdAt: now,
+      updatedAt: now
+    });
+
+    const { db } = createMockDb((table, _idx, shape) => {
+      if (table === contents && shape && typeof shape === "object" && "count" in shape) {
+        return [{ count: 4 }];
+      }
+      if (table === contents) {
+        return [makeRow("1", "m1"), makeRow("2", "m2"), makeRow("3", "m3"), makeRow("4", "m4")];
+      }
+      if (table === media) {
+        return [
+          { id: "m1", path: "2026/img.jpg", alt: "A", width: 100, height: 100 },
+          { id: "m2", path: "/2026/img2.jpg", alt: "B", width: 100, height: 100 },
+          { id: "m3", path: "uploads/already.jpg", alt: "C", width: 100, height: 100 },
+          { id: "m4", path: "/uploads/already2.jpg", alt: "D", width: 100, height: 100 }
+        ];
+      }
+      if (table === content_terms) return [];
+      return [];
+    });
+
+    const result = await listPublishedArticles(db, { page: 1, perPage: 10 });
+    assert.equal(result.items[0]?.coverMedia?.url, "/uploads/2026/img.jpg");
+    assert.equal(result.items[1]?.coverMedia?.url, "/uploads/2026/img2.jpg");
+    assert.equal(result.items[2]?.coverMedia?.url, "/uploads/already.jpg");
+    assert.equal(result.items[3]?.coverMedia?.url, "/uploads/already2.jpg");
+  });
 });

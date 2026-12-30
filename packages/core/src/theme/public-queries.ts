@@ -92,8 +92,10 @@ async function hydrateContents(
 
   const mediaById = new Map<string, PublicCoverMedia>();
   for (const m of mediaRows) {
+    const normalized = m.path.startsWith("/") ? m.path : `/${m.path}`;
+    const url = normalized.startsWith("/uploads/") ? normalized : `/uploads${normalized}`;
     mediaById.set(m.id, {
-      url: m.path.startsWith("/") ? m.path : `/${m.path}`,
+      url,
       alt: m.alt,
       width: m.width ?? null,
       height: m.height ?? null

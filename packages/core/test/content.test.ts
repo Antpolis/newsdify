@@ -452,5 +452,116 @@ describe(
       ]);
       assert.equal(hookEvents.length, 0);
     });
+
+    it("supports authorId (admin/editor only, validated) and backdated publishedAt on POST/PATCH", async () => {
+      const historicalDate = "2021-05-14T10:30:00.000Z";
+      const updatedDate = "2022-08-20T15:45:00.000Z";
+
+      // Author cannot spoof authorId on POST
+      const spoofCreateRes = await api("POST", "/api/admin/contents", {
+        cookie: authorACookie,
+        csrf: true,
+        body: {
+          type: "article",
+          title: "Spoofed Post",
+          status: "draft",
+          authorId: authorBId
+        }
+      });
+      assert.equal(spoofCreateRes.status, 403);
+      assert.equal(((await spoofCreateRes.json()) as { code?: string }).code, "FORBIDDEN");
+
+      // Invalid authorId UUID returns 400 INVALID_AUTHOR_ID
+      const invalidAuthorRes = await api("POST", "/api/admin/contents", {
+        cookie: adminCookie,
+        csrf: true,
+        body: {
+          type: "article",
+          title: "Invalid Author Post",
+          status: "draft",
+          authorId: "not-a-uuid"
+        }
+      });
+      assert.equal(invalidAuthorRes.status, 400);
+      assert.equal(((await invalidAuthorRes.json()) as { code?: string }).code, "INVALID_AUTHOR_ID");
+
+      // Missing user UUID returns 400 AUTHOR_NOT_FOUND
+      const missingAuthorRes = await api("POST", "/api/admin/contents", {
+        cookie: adminCookie,
+        csrf: true,
+        body: {
+          type: "article",
+          title: "Missing Author Post",
+          status: "draft",
+          authorId: randomUUID()
+        }
+      });
+      assert.equal(missingAuthorRes.status, 400);
+      assert.equal(((await missingAuthorRes.json()) as { code?: string }).code, "AUTHOR_NOT_FOUND");
+
+      // Invalid publishedAt returns 400 INVALID_PUBLISHED_AT
+      const invalidDateRes = await api("POST", "/api/admin/contents", {
+        cookie: adminCookie,
+        csrf: true,
+        body: {
+          type: "article",
+          title: "Invalid Date Post",
+          status: "published",
+          publishedAt: "not-a-date"
+        }
+      });
+      assert.equal(invalidDateRes.status, 400);
+      assert.equal(((await invalidDateRes.json()) as { code?: string }).code, "INVALID_PUBLISHED_AT");
+
+      // Admin creates published post with explicit authorId and backdated publishedAt
+      const createRes = await api("POST", "/api/admin/contents", {
+        cookie: adminCookie,
+        csrf: true,
+        body: {
+          type: "article",
+          title: "Migrated Post",
+          status: "published",
+          authorId: authorAId,
+          publishedAt: historicalDate
+        }
+      });
+      assert.equal(createRes.status, 201);
+      const created = (await createRes.json()) as {
+        id: string;
+        authorId: string;
+        publishedAt: string | null;
+      };
+      assert.equal(created.authorId, authorAId);
+      assert.equal(created.publishedAt, historicalDate);
+
+      // Author cannot reassign authorId on PATCH
+      const spoofPatchRes = await api("PATCH", `/api/admin/contents/${created.id}`, {
+        cookie: authorACookie,
+        csrf: true,
+        body: { authorId: authorBId }
+      });
+      assert.equal(spoofPatchRes.status, 403);
+      assert.equal(((await spoofPatchRes.json()) as { code?: string }).code, "FORBIDDEN");
+
+      // Editor can reassign authorId and update publishedAt
+      const patchRes = await api("PATCH", `/api/admin/contents/${created.id}`, {
+        cookie: editorCookie,
+        csrf: true,
+        body: { authorId: authorBId, publishedAt: updatedDate }
+      });
+      assert.equal(patchRes.status, 200);
+      const patched = (await patchRes.json()) as {
+        authorId: string;
+        publishedAt: string | null;
+      };
+      assert.equal(patched.authorId, authorBId);
+      assert.equal(patched.publishedAt, updatedDate);
+
+      // Cleanup
+      await api("DELETE", `/api/admin/contents/${created.id}`, {
+        cookie: adminCookie,
+        csrf: true
+      });
+    });
   }
 );

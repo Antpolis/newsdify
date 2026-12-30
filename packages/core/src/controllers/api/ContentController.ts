@@ -94,6 +94,21 @@ export class ContentController {
 
     const body = (req.body ?? {}) as CreateContentInput;
 
+    if (
+      body.authorId !== undefined &&
+      body.authorId !== null &&
+      body.authorId !== "" &&
+      body.authorId !== session.user.id &&
+      session.user.role !== "admin" &&
+      session.user.role !== "editor"
+    ) {
+      res.status(403).json({
+        error: "Only admin or editor users may assign a different author",
+        code: "FORBIDDEN"
+      });
+      return;
+    }
+
     try {
       const service = this.createService(this.deps.db!);
       const created = await service.createContent(body, session.user.id);
@@ -122,6 +137,19 @@ export class ContentController {
       const service = this.createService(this.deps.db!);
       const existing = await service.getContentRowById(id);
       if (!requirePermission(session.user, "content:update", { authorId: existing.authorId }, res)) {
+        return;
+      }
+      if (
+        body.authorId !== undefined &&
+        body.authorId !== session.user.id &&
+        body.authorId !== existing.authorId &&
+        session.user.role !== "admin" &&
+        session.user.role !== "editor"
+      ) {
+        res.status(403).json({
+          error: "Only admin or editor users may reassign author",
+          code: "FORBIDDEN"
+        });
         return;
       }
       const updated = await service.updateContent(id, body, session.user.id);

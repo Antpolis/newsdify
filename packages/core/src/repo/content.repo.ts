@@ -5,7 +5,7 @@ import { NEWSDIFY_DB, type NewsdifyDatabase } from "../db/client.ts";
 import { ContentEventHook } from "../hooks/event/content-event.hook.ts";
 import { ContentFilterHook } from "../hooks/filter/content-filter.hook.ts";
 import { BaseRepository } from "./base.repo.ts";
-import { content_media, content_terms, contents, media, terms } from "../db/schema/index.ts";
+import { content_media, content_terms, contents, media, terms, users } from "../db/schema/index.ts";
 import { renderContentBody, sanitizeHtml, slugify, stripHtmlToText } from "../admin/content-format.js";
 import {
   CONTENT_BEFORE_CREATE_FILTER,
@@ -70,6 +70,8 @@ export interface CreateContentInput {
   bodyText?: string;
   bodyFormat?: "markdown" | "text" | "html";
   status?: string;
+  authorId?: string | null;
+  publishedAt?: string | null;
   coverMediaId?: string | null;
   terms?: ContentTermInput[];
   media?: ContentMediaInput[];
@@ -83,6 +85,8 @@ export interface UpdateContentInput {
   bodyText?: string;
   bodyFormat?: "markdown" | "text" | "html";
   status?: string;
+  authorId?: string | null;
+  publishedAt?: string | null;
   coverMediaId?: string | null;
   terms?: ContentTermInput[];
   media?: ContentMediaInput[];
@@ -113,6 +117,31 @@ function normalizeBodyFormat(format: unknown): "markdown" | "text" | "html" {
     return "html";
   }
   return "markdown";
+}
+
+function parsePublishedAt(value: unknown): Date | null | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null || value === "") {
+    return null;
+  }
+  if (typeof value !== "string") {
+    throw new ContentServiceError(
+      400,
+      "INVALID_PUBLISHED_AT",
+      "publishedAt must be a valid ISO-8601 date string"
+    );
+  }
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    throw new ContentServiceError(
+      400,
+      "INVALID_PUBLISHED_AT",
+      "publishedAt must be a valid ISO-8601 date string"
+    );
+  }
+  return parsed;
 }
 
 function serializeContent(
@@ -262,6 +291,16 @@ export class ContentService extends BaseRepository<ContentDto> {
     const rows = await executor.select({ id: media.id }).from(media).where(eq(media.id, mediaId)).limit(1);
     if (rows.length === 0) {
       throw new ContentServiceError(400, "MEDIA_NOT_FOUND", `Media not found: ${mediaId}`);
+    }
+  }
+
+  private async assertAuthorExists(executor: DbExecutor, authorId: string): Promise<void> {
+    if (!isUuid(authorId)) {
+      throw new ContentServiceError(400, "INVALID_AUTHOR_ID", "Invalid authorId format");
+    }
+    const rows = await executor.select({ id: users.id }).from(users).where(eq(users.id, authorId)).limit(1);
+    if (rows.length === 0) {
+      throw new ContentServiceError(400, "AUTHOR_NOT_FOUND", `Author not found: ${authorId}`);
     }
   }
 
@@ -453,6 +492,16 @@ export class ContentService extends BaseRepository<ContentDto> {
       await this.assertMediaExists(this.db, coverMediaId);
     }
 
+    const resolvedAuthorId =
+      input.authorId === undefined || input.authorId === null || input.authorId === ""
+        ? actorId
+        : input.authorId;
+    if (resolvedAuthorId !== actorId) {
+      await this.assertAuthorExists(this.db, resolvedAuthorId);
+    }
+
+    const parsedPublishedAt = parsePublishedAt(input.publishedAt);
+
     let payload: ContentSavePayload = {
       type,
       title,
@@ -476,7 +525,12 @@ export class ContentService extends BaseRepository<ContentDto> {
 
     const now = new Date();
     const id = randomUUID();
-    const publishedAt = payload.status === "published" ? now : null;
+    const publishedAt =
+      parsedPublishedAt !== undefined
+        ? parsedPublishedAt
+        : payload.status === "published"
+          ? now
+          : null;
 
     let createdRecord: ContentDto;
     try {
@@ -492,7 +546,7 @@ export class ContentService extends BaseRepository<ContentDto> {
             body: sanitizeHtml(payload.body),
             bodyText: payload.bodyText,
             status: payload.status,
-            authorId: actorId,
+            authorId: resolvedAuthorId,
             coverMediaId: payload.coverMediaId,
             publishedAt,
             createdAt: now,
@@ -594,6 +648,18 @@ export class ContentService extends BaseRepository<ContentDto> {
       await this.assertMediaExists(this.db, nextCoverMediaId);
     }
 
+    const nextAuthorId =
+      input.authorId !== undefined
+        ? input.authorId === null || input.authorId === ""
+          ? null
+          : input.authorId
+        : existing.authorId;
+    if (nextAuthorId !== null && input.authorId !== undefined) {
+      await this.assertAuthorExists(this.db, nextAuthorId);
+    }
+
+    const parsedPublishedAt = parsePublishedAt(input.publishedAt);
+
     let patchPayload: Partial<ContentSavePayload> = {
       type: nextType,
       title: nextTitle,
@@ -618,9 +684,11 @@ export class ContentService extends BaseRepository<ContentDto> {
     const now = new Date();
     const resolvedStatus = patchPayload.status ?? nextStatus;
     const publishedAt =
-      resolvedStatus === "published" && existing.publishedAt === null
-        ? now
-        : existing.publishedAt;
+      parsedPublishedAt !== undefined
+        ? parsedPublishedAt
+        : resolvedStatus === "published" && existing.publishedAt === null
+          ? now
+          : existing.publishedAt;
 
     let updatedRecord: ContentDto;
     try {
@@ -635,6 +703,7 @@ export class ContentService extends BaseRepository<ContentDto> {
             body: sanitizeHtml(patchPayload.body ?? nextBody),
             bodyText: patchPayload.bodyText ?? nextBodyText,
             status: resolvedStatus,
+            authorId: nextAuthorId,
             coverMediaId:
               patchPayload.coverMediaId !== undefined
                 ? patchPayload.coverMediaId
