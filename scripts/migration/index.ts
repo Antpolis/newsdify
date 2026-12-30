@@ -2,7 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { migrateAuthors } from "./authors.ts";
 import { loadMigrationEnv, redactSecrets } from "./env.ts";
-import { exportInventory } from "./inventory.ts";
+import {
+  DEFAULT_DELAY_MS,
+  DEFAULT_REPO,
+  DEFAULT_STATE_PATH,
+  GhCliSubIssueClient,
+  closeMigratedSubIssues,
+  syncSubIssues,
+} from "./github-sync.ts";
+import { exportInventory, type WpInventory } from "./inventory.ts";
 import { createRunManifestPath } from "./manifest.ts";
 import { NewsdifyClient } from "./newsdify-client.ts";
 import { rollbackManifestFile } from "./rollback.ts";
@@ -100,8 +108,58 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (args.includes("--sync-subissues")) {
+    const mainIssueRaw = findArgValue(args, "--main-issue");
+    const mainIssueNumber = Number(mainIssueRaw);
+    if (!Number.isInteger(mainIssueNumber) || mainIssueNumber < 1) {
+      throw new Error("--main-issue <number> is required for --sync-subissues");
+    }
+    const inventoryPath =
+      findArgValue(args, "--inventory") ??
+      path.resolve(process.cwd(), "migration-state", "inventory.json");
+    const statePath = findArgValue(args, "--state") ?? DEFAULT_STATE_PATH;
+    const repo = findArgValue(args, "--repo") ?? DEFAULT_REPO;
+    const delayMsRaw = findArgValue(args, "--delay-ms");
+    const delayMs = delayMsRaw !== undefined ? Number(delayMsRaw) : DEFAULT_DELAY_MS;
+    const dryRun = args.includes("--dry-run");
+    const inventory = JSON.parse(fs.readFileSync(inventoryPath, "utf8")) as WpInventory;
+    const client = new GhCliSubIssueClient(repo);
+    const result = await syncSubIssues({
+      inventory,
+      mainIssueNumber,
+      repo,
+      statePath,
+      client,
+      dryRun,
+      delayMs,
+    });
+    console.log(JSON.stringify({ command: "sync-subissues", result }, null, 2));
+    return;
+  }
+
+  if (args.includes("--close-migrated")) {
+    const manifestPath = findArgValue(args, "--manifest") ?? findLatestManifest();
+    const statePath = findArgValue(args, "--state") ?? DEFAULT_STATE_PATH;
+    const repo = findArgValue(args, "--repo") ?? DEFAULT_REPO;
+    const delayMsRaw = findArgValue(args, "--delay-ms");
+    const delayMs = delayMsRaw !== undefined ? Number(delayMsRaw) : DEFAULT_DELAY_MS;
+    const dryRun = args.includes("--dry-run");
+    const client = new GhCliSubIssueClient(repo);
+    const result = await closeMigratedSubIssues({
+      manifestPath,
+      statePath,
+      repo,
+      client,
+      dryRun,
+      delayMs,
+      secrets: env.secrets,
+    });
+    console.log(JSON.stringify({ command: "close-migrated", manifestPath, result }, null, 2));
+    return;
+  }
+
   console.error(
-    "Usage: node scripts/migration/index.ts [--inventory] [--migrate-authors] [--migrate-taxonomies] [--seed-prereqs] [--rollback <manifest>] [--rollback-url <url>]",
+    "Usage: node scripts/migration/index.ts [--inventory] [--migrate-authors] [--migrate-taxonomies] [--seed-prereqs] [--rollback <manifest>] [--rollback-url <url>] [--sync-subissues --main-issue <n> [--dry-run]] [--close-migrated [--manifest <path>] [--dry-run]]",
   );
   process.exitCode = 1;
 }
