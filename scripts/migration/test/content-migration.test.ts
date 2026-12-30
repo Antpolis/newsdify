@@ -70,7 +70,7 @@ test("MediaImporter deduplicates URLs and degrades gracefully on dead images", a
         }
         return {
           status: 201,
-          data: { id: "m-1", url: "/uploads/hero.jpg" } as T,
+          data: { item: { id: "m-1", url: "/uploads/hero.jpg" } } as T,
         };
       },
     };
@@ -159,7 +159,7 @@ test("migrateContents forwards authorId, publishedAt, media, terms, and is idemp
           }
           const id = `m-${mediaSeq++}`;
           const filename = path.basename(new URL(imageURL).pathname);
-          return { status: 201, data: { id, url: `/uploads/${filename}` } as T };
+          return { status: 201, data: { item: { id, url: `/uploads/${filename}` } } as T };
         }
         const payload = body as Record<string, unknown>;
         createdPayloads.push(payload);

@@ -86,12 +86,20 @@ export class MediaImporter {
     }
 
     try {
-      const res = await this.newsdify.post<NewsdifyMedia>("/api/admin/media", {
-        imageURL: normalizedUrl,
-        alt,
-      });
+      const res = await this.newsdify.post<NewsdifyMedia | { item?: NewsdifyMedia }>(
+        "/api/admin/media",
+        {
+          imageURL: normalizedUrl,
+          alt,
+        },
+      );
 
-      if (res.status < 200 || res.status >= 300 || !res.data?.id) {
+      const created =
+        res.data && "item" in res.data && res.data.item
+          ? res.data.item
+          : (res.data as NewsdifyMedia | undefined);
+
+      if (res.status < 200 || res.status >= 300 || !created?.id) {
         const error = `Media import failed with status ${res.status}`;
         this.failed += 1;
         this.warn({
@@ -105,9 +113,9 @@ export class MediaImporter {
       }
 
       const media: NewsdifyMedia = {
-        id: res.data.id,
-        url: res.data.url || normalizedUrl,
-        alt: res.data.alt ?? alt,
+        id: created.id,
+        url: created.url || normalizedUrl,
+        alt: created.alt ?? alt,
       };
       this.cache.set(normalizedUrl, media);
       this.created += 1;
