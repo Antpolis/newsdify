@@ -62,9 +62,10 @@ See [docs/project-layout.md](docs/project-layout.md) for the full workspace and 
 
 ## Branching & Git Conventions
 
+- **`stable`:** Default branch used in the production environment.
 - **`spec/<id>`** (e.g. `spec/SPEC-001`): Main worktree branch for a spec/milestone.
 - **`issue/<id>`** (e.g. `issue/1`): Task branch for an individual GitHub issue; opens PR and merges into its parent `spec/<id>` worktree branch.
-- **`spec/<id>` → `stable`:** Once the spec is verified, the `spec/<id>` worktree branch merges into `stable` (the default main branch).
+- **`spec/<id>` → `stable`:** Once the spec is verified, the `spec/<id>` worktree branch merges into `stable`.
 - **`dev`:** Shared integration branch used for development and UAT.
 
 ## Model Selection by Workload
