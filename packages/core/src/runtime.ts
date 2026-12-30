@@ -519,6 +519,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     };
 
     const resolveContextMiddleware = createResolveContextMiddleware({
+      applyFilters,
       site: () => ({
         name: options?.siteConfig?.name ?? "Newsdify",
         domain: options?.siteConfig?.domain
@@ -606,6 +607,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
           : undefined;
       },
       emitEvent,
+      applyFilters,
       onError: (err, ctx) => {
         const theme = loadedTheme ?? activeDevTheme;
         log("error", "Theme SSR render failed", {

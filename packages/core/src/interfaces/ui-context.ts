@@ -28,6 +28,7 @@ export interface UiRedirectTarget {
 export interface UiSeoMeta {
   title?: string;
   description?: string;
+  robots?: string;
   ogTitle?: string;
   ogDescription?: string;
   ogImage?: string;
