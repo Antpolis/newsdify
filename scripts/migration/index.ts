@@ -1,9 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
+import { migrateAuthors } from "./authors.ts";
 import { loadMigrationEnv, redactSecrets } from "./env.ts";
 import { exportInventory } from "./inventory.ts";
+import { createRunManifestPath } from "./manifest.ts";
 import { NewsdifyClient } from "./newsdify-client.ts";
 import { rollbackManifestFile } from "./rollback.ts";
+import { migrateTaxonomies } from "./taxonomies.ts";
 import { WpClient } from "./wp-client.ts";
 
 function findArgValue(args: string[], flag: string): string | undefined {
@@ -63,7 +66,43 @@ async function main(): Promise<void> {
     return;
   }
 
-  console.error("Usage: node scripts/migration/index.ts [--inventory] [--rollback <manifest>] [--rollback-url <url>]");
+  const seedPrereqs = args.includes("--seed-prereqs");
+  const runAuthors = seedPrereqs || args.includes("--migrate-authors");
+  const runTaxonomies = seedPrereqs || args.includes("--migrate-taxonomies");
+  if (runAuthors || runTaxonomies) {
+    if (!env.newsdifyEmail || !env.newsdifyPassword) {
+      throw new Error("NEWSDIFY_EMAIL and NEWSDIFY_PASSWORD are required for migration");
+    }
+    const manifestPath = findArgValue(args, "--manifest") ?? createRunManifestPath();
+    const wp = new WpClient({
+      baseUrl: env.wpBaseUrl,
+      username: env.wpUsername,
+      password: env.wpPassword,
+    });
+    const client = new NewsdifyClient({ baseUrl: env.newsdifyBaseUrl });
+    await client.login(env.newsdifyEmail, env.newsdifyPassword);
+
+    const summary: Record<string, unknown> = { manifestPath };
+    if (runAuthors) {
+      const authors = await migrateAuthors(wp, client, { manifestPath });
+      summary.authors = { created: authors.created, reused: authors.reused, mapped: authors.idMap.size };
+    }
+    if (runTaxonomies) {
+      const taxonomies = await migrateTaxonomies(wp, client, { manifestPath });
+      summary.taxonomies = {
+        created: taxonomies.created,
+        reused: taxonomies.reused,
+        categories: taxonomies.categoryIdMap.size,
+        tags: taxonomies.tagIdMap.size,
+      };
+    }
+    console.log(JSON.stringify(summary, null, 2));
+    return;
+  }
+
+  console.error(
+    "Usage: node scripts/migration/index.ts [--inventory] [--migrate-authors] [--migrate-taxonomies] [--seed-prereqs] [--rollback <manifest>] [--rollback-url <url>]",
+  );
   process.exitCode = 1;
 }
 
