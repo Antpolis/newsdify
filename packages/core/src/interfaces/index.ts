@@ -31,6 +31,7 @@ export {
   type UiPagination,
   type UiBreadcrumbItem,
   type UiRedirectTarget,
+  type UiLocaleSwitcherItem,
   type UiSeoMeta,
   type BaseUiContext,
   type ContentContext,

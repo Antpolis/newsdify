@@ -44,7 +44,10 @@ export {
   BuildBreadcrumbs,
   BuildPaginationLinks,
   GetCoverMedia,
-  GetPrimaryTerm
+  GetPrimaryTerm,
+  UseLocale,
+  UseLocaleSwitcher,
+  UseT
 } from "./helpers.ts";
 export {
   UseBeforeHead,
@@ -63,6 +66,7 @@ export type {
   UiPagination,
   UiBreadcrumbItem,
   UiRedirectTarget,
+  UiLocaleSwitcherItem,
   UiSeoMeta,
   HeadCollector,
   HeadTag,

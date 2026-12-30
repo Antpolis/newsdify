@@ -11,6 +11,7 @@ import {
   type TermDto,
   type UiBreadcrumbItem,
   type UiContext,
+  type UiLocaleSwitcherItem,
   type UiPagination,
   type UiSeoMeta
 } from "./types.ts";
@@ -214,4 +215,44 @@ export function GetPrimaryTerm(
     return null;
   }
   return candidates.find((term) => term.isPrimary) ?? candidates[0] ?? null;
+}
+
+/** Returns the active locale code and text direction from `NEWSDIFY_UI_CONTEXT`. */
+export function UseLocale(): { locale: string; dir: "ltr" | "rtl" } {
+  const ctx = inject(NEWSDIFY_UI_CONTEXT, undefined);
+  return {
+    locale: ctx?.locale ?? "en",
+    dir: ctx?.dir === "rtl" ? "rtl" : "ltr"
+  };
+}
+
+/** Returns the locale switcher items from `NEWSDIFY_UI_CONTEXT`. */
+export function UseLocaleSwitcher(): UiLocaleSwitcherItem[] {
+  const ctx = inject(NEWSDIFY_UI_CONTEXT, undefined);
+  return Array.isArray(ctx?.locales) ? ctx.locales : [];
+}
+
+/**
+ * Returns a theme translation lookup function backed by `ctx.translations`.
+ * Supports simple `{{var}}` interpolation and falls back to the raw key.
+ */
+export function UseT(): (
+  key: string,
+  vars?: Record<string, string | number>
+) => string {
+  const ctx = inject(NEWSDIFY_UI_CONTEXT, undefined);
+  const catalog = ctx?.translations;
+  return (key: string, vars?: Record<string, string | number>): string => {
+    const template =
+      catalog && typeof catalog[key] === "string" ? catalog[key] : key;
+    if (!vars) {
+      return template;
+    }
+    return template.replace(/\{\{\s*([^}\s]+)\s*\}\}/g, (match, name: string) => {
+      if (Object.prototype.hasOwnProperty.call(vars, name)) {
+        return String(vars[name]);
+      }
+      return match;
+    });
+  };
 }
