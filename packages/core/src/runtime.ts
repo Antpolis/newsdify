@@ -55,6 +55,7 @@ import { HealthController } from "./controllers/api/HealthController.js";
 import { MediaController } from "./controllers/api/MediaController.js";
 import { MetaController } from "./controllers/api/MetaController.js";
 import { TermController } from "./controllers/api/TermController.js";
+import { ModulesController } from "./controllers/api/ModulesController.js";
 import { SettingsController } from "./controllers/api/SettingsController.js";
 import { SettingsRepository } from "./repo/settings.repo.js";
 
@@ -627,6 +628,17 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     const settingsController = p.injector.get<SettingsController>(SettingsController);
     settingsController?.setDependencies({
       db: db?.db
+    });
+
+    const modulesController = p.injector.get<ModulesController>(ModulesController);
+    modulesController?.setDependencies({
+      db: db?.db,
+      moduleManager,
+      logger: {
+        info: (msg, meta) => log("info", msg, meta),
+        warn: (msg, meta) => log("warn", msg, meta),
+        error: (msg, meta) => log("error", msg, meta)
+      }
     });
 
     const rawApp = p.app.rawApp as Express;
