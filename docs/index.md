@@ -10,6 +10,7 @@ Welcome to the Newsdify documentation — a CMS built with **TypeScript**, **Nod
 - [guides/developer-guide.md](guides/developer-guide.md) — How to extend user space with plugins, hooks, and Vue themes.
 - [guides/core-modules.md](guides/core-modules.md) — How built-in internal core modules work, activation precedence, and extension points.
 - [guides/seo-module.md](guides/seo-module.md) — Built-in SEO module activation, settings, per-entity panel, sitemap/robots, redirects, and extension hooks.
+- [guides/multilang-module.md](guides/multilang-module.md) — Built-in Multi-Lang module activation, path-prefix routing, theme localization, Admin UI i18n, SEO coordination, and migration runbook.
 - [guides/wordpress-rest-migration-runbook.md](guides/wordpress-rest-migration-runbook.md) — Step-by-step WordPress REST API migration, GitHub sub-issue sync, and rollback runbook.
 
 ## Architecture
