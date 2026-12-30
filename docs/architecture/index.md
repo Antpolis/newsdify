@@ -55,6 +55,9 @@ The current execution decisions in [ADR-001](../adr/ADR-001-in-process-plugin-ar
 ## Architecture Documents
 
 - [ADR-004: Session decisions and future userspace isolation](../adr/ADR-004-session-decisions-userspace-trust-and-future-isolation.md) — Discussion minutes, current trust acceptance, configuration/build context, and deferred sandbox direction.
+- [ADR-005: Core Module Architecture](../adr/ADR-005-core-module-architecture.md) — First-party built-in core modules (`packages/core/src/modules/`), Admin UI module slots (`packages/core/src/ui/modules/`), activation precedence, and live gating.
+
+- **Built-in core modules vs. external plugins:** First-party core modules live inside `packages/core/src/modules/<id>/` (with Admin UI under `packages/core/src/ui/modules/<id>/`), register statically via `BUILT_IN_MODULES`, compile with `@newsdify/core`, and may directly import core internals while remaining gated by `ModuleManager` (`newsdify.config.json` > `settings` > `false`). External plugins remain under `site/plugins/<id>`, pre-bundled and restricted to `@newsdify/sdk`.
 
 - [application-architecture.md](application-architecture.md) — Controllers, services, repositories, DTOs, hooks, Admin SPA, and public themes.
 - [technical-architecture.md](technical-architecture.md) — Runtime, HTTP/DI framework, database ORM, frontend stack, and ESLint guardrails.
