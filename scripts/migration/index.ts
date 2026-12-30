@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { migrateAuthors } from "./authors.ts";
+import { migrateContents } from "./content.ts";
 import { loadMigrationEnv, redactSecrets } from "./env.ts";
 import {
   DEFAULT_DELAY_MS,
@@ -74,10 +75,12 @@ async function main(): Promise<void> {
     return;
   }
 
+  const migrateUrl = findArgValue(args, "--migrate-url");
+  const runContents = args.includes("--migrate-contents") || Boolean(migrateUrl);
   const seedPrereqs = args.includes("--seed-prereqs");
-  const runAuthors = seedPrereqs || args.includes("--migrate-authors");
-  const runTaxonomies = seedPrereqs || args.includes("--migrate-taxonomies");
-  if (runAuthors || runTaxonomies) {
+  const runAuthors = seedPrereqs || args.includes("--migrate-authors") || runContents;
+  const runTaxonomies = seedPrereqs || args.includes("--migrate-taxonomies") || runContents;
+  if (runAuthors || runTaxonomies || runContents) {
     if (!env.newsdifyEmail || !env.newsdifyPassword) {
       throw new Error("NEWSDIFY_EMAIL and NEWSDIFY_PASSWORD are required for migration");
     }
@@ -91,18 +94,39 @@ async function main(): Promise<void> {
     await client.login(env.newsdifyEmail, env.newsdifyPassword);
 
     const summary: Record<string, unknown> = { manifestPath };
+    let authorIdMap: Map<number, string> | undefined;
+    let categoryIdMap: Map<number, string> | undefined;
+    let tagIdMap: Map<number, string> | undefined;
+
     if (runAuthors) {
       const authors = await migrateAuthors(wp, client, { manifestPath });
+      authorIdMap = authors.idMap;
       summary.authors = { created: authors.created, reused: authors.reused, mapped: authors.idMap.size };
     }
     if (runTaxonomies) {
       const taxonomies = await migrateTaxonomies(wp, client, { manifestPath });
+      categoryIdMap = taxonomies.categoryIdMap;
+      tagIdMap = taxonomies.tagIdMap;
       summary.taxonomies = {
         created: taxonomies.created,
         reused: taxonomies.reused,
         categories: taxonomies.categoryIdMap.size,
         tags: taxonomies.tagIdMap.size,
       };
+    }
+    if (runContents) {
+      const limitRaw = findArgValue(args, "--limit");
+      const offsetRaw = findArgValue(args, "--offset");
+      const contents = await migrateContents(wp, client, {
+        manifestPath,
+        authorIdMap,
+        categoryIdMap,
+        tagIdMap,
+        singleUrl: migrateUrl,
+        limit: limitRaw !== undefined ? Number(limitRaw) : undefined,
+        offset: offsetRaw !== undefined ? Number(offsetRaw) : undefined,
+      });
+      summary.contents = contents;
     }
     console.log(JSON.stringify(summary, null, 2));
     return;
@@ -159,7 +183,7 @@ async function main(): Promise<void> {
   }
 
   console.error(
-    "Usage: node scripts/migration/index.ts [--inventory] [--migrate-authors] [--migrate-taxonomies] [--seed-prereqs] [--rollback <manifest>] [--rollback-url <url>] [--sync-subissues --main-issue <n> [--dry-run]] [--close-migrated [--manifest <path>] [--dry-run]]",
+    "Usage: node scripts/migration/index.ts [--inventory] [--migrate-authors] [--migrate-taxonomies] [--seed-prereqs] [--migrate-url <url>] [--migrate-contents [--limit <n>] [--offset <n>]] [--rollback <manifest>] [--rollback-url <url>] [--sync-subissues --main-issue <n> [--dry-run]] [--close-migrated [--manifest <path>] [--dry-run]]",
   );
   process.exitCode = 1;
 }
