@@ -9,6 +9,7 @@ import ContentEditorView from "./views/ContentEditorView.vue";
 import TermsView from "./views/TermsView.vue";
 import MediaView from "./views/MediaView.vue";
 import SettingsView from "./views/SettingsView.vue";
+import UsersView from "./views/UsersView.vue";
 
 export const router = createRouter({
   history: createWebHistory("/admin/"),
@@ -21,6 +22,7 @@ export const router = createRouter({
     { path: "/contents/:id", name: "content-edit", component: ContentEditorView },
     { path: "/terms", name: "terms", component: TermsView },
     { path: "/media", name: "media", component: MediaView },
+    { path: "/users", name: "users", component: UsersView },
     { path: "/settings", name: "settings", component: SettingsView }
   ]
 });
