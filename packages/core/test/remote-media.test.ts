@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import { describe, it } from "node:test";
 import { MediaError } from "../src/repo/media.repo.ts";
 import {
   fetchRemoteMedia,
+  fetchSingleHop,
   isBlockedIp,
   normalizeContentType,
   sniffMediaMimeType,
@@ -193,6 +196,34 @@ describe("remote-media.ulti", () => {
           }),
         (err: unknown) => err instanceof MediaError && err.status === 502 && err.code === "REMOTE_FETCH_FAILED"
       );
+    });
+  });
+
+  describe("fetchSingleHop pinned lookup", () => {
+    it("supports Node custom lookup with { all: true }", async () => {
+      const server = http.createServer((_req, res) => {
+        res.writeHead(200, { "Content-Type": "image/png" });
+        res.end(PNG_1X1);
+      });
+
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      try {
+        const { port } = server.address() as AddressInfo;
+        const result = await fetchSingleHop(
+          new URL(`http://pinned.local:${port}/image.png`),
+          { address: "127.0.0.1", family: 4 },
+          1024 * 1024,
+          5_000,
+          "NewsdifyTest/1.0"
+        );
+        assert.equal(result.statusCode, 200);
+        assert.equal(result.contentType, "image/png");
+        assert.deepEqual(result.buffer, PNG_1X1);
+      } finally {
+        await new Promise<void>((resolve, reject) =>
+          server.close((err) => (err ? reject(err) : resolve()))
+        );
+      }
     });
   });
 });

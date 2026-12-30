@@ -269,7 +269,7 @@ interface SingleHopResponse {
   buffer?: Buffer;
 }
 
-function fetchSingleHop(
+export function fetchSingleHop(
   parsedUrl: URL,
   pinned: ResolvedAddress,
   maxBytes: number,
@@ -300,8 +300,12 @@ function fetchSingleHop(
           Accept: "image/*,application/pdf;q=0.8,*/*;q=0.5"
         },
         servername: isHttps && isIP(hostname) === 0 ? hostname : undefined,
-        lookup: (_host, _opts, cb) => {
-          cb(null, pinned.address, pinned.family);
+        lookup: (_host, opts, cb) => {
+          if (opts && typeof opts === "object" && opts.all) {
+            cb(null, [{ address: pinned.address, family: pinned.family }]);
+          } else {
+            cb(null, pinned.address, pinned.family);
+          }
         }
       },
       (res) => {
