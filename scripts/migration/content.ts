@@ -277,6 +277,27 @@ export async function migrateContents(
     }
 
     const createRes = await newsdify.post<NewsdifyContentItem>("/api/admin/contents", payload);
+    if (createRes.status === 409) {
+      reused += 1;
+      (options.warn ?? ((entry) => console.warn(JSON.stringify(entry))))({
+        level: "warn",
+        event: "content_conflict_reused",
+        wpId: item.id,
+        type,
+        slug,
+        url: item.link ?? "",
+      });
+      appendManifestEntry(options.manifestPath, {
+        timestamp: new Date().toISOString(),
+        entityType: "content",
+        action: "reused",
+        wpId: item.id,
+        newsdifyId: "",
+        slug,
+        url: item.link ?? "",
+      });
+      continue;
+    }
     if (createRes.status < 200 || createRes.status >= 300 || !createRes.data?.id) {
       throw new Error(
         `Failed to create Newsdify content for WP ${type} ${item.id} (${createRes.status})`,
