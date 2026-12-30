@@ -1,5 +1,10 @@
 {
   "name": "My Newsdify Site",
   "domain": "localhost",
-  "theme": "default"
+  "theme": "default",
+  "modules": {
+    "seo": {
+      "enabled": true
+    }
+  }
 }

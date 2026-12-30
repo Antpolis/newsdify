@@ -1,4 +1,14 @@
 export type { SiteConfig, DatabaseConfig, StartServerOptions } from "./server.js";
+export {
+  ModuleLockedError,
+  ModuleNotFoundError,
+  type ModuleConfigEntry,
+  type ModuleActivationSource,
+  type CoreModuleState,
+  type CoreModuleErrorRecord,
+  type CoreModuleContext,
+  type CoreModuleDefinition
+} from "./module.js";
 export type {
   EventCallback,
   FilterCallback,
