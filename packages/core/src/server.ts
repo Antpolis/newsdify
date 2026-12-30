@@ -120,6 +120,7 @@ export async function startWebsiteServer(
       }
     }
 
+    await runtime.moduleManager.loadFromDatabase();
     runtime.markReady();
 
     const port = options.port ?? Number(process.env.PORT ?? 3000);
