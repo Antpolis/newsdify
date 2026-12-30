@@ -7,6 +7,7 @@ import { MediaController } from "./controllers/api/MediaController.js";
 import { MetaController } from "./controllers/api/MetaController.js";
 import { SettingsController } from "./controllers/api/SettingsController.js";
 import { TermController } from "./controllers/api/TermController.js";
+import { UserController } from "./controllers/api/UserController.js";
 
 @Configuration({
   acceptMimes: ["application/json", "multipart/form-data"],
@@ -18,7 +19,8 @@ import { TermController } from "./controllers/api/TermController.js";
       MediaController,
       TermController,
       ContentController,
-      SettingsController
+      SettingsController,
+      UserController
     ]
   },
   middlewares: ["json-parser"],

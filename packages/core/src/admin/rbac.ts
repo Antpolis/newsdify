@@ -13,7 +13,11 @@ export type AdminPermission =
   | "media:upload"
   | "media:update"
   | "media:delete"
-  | "media:link-terms";
+  | "media:link-terms"
+  | "user:read"
+  | "user:create"
+  | "user:update"
+  | "user:delete";
 
 export interface AdminUserContext {
   readonly id: string;
@@ -24,7 +28,14 @@ export interface ResourceOwnerContext {
   readonly authorId?: string | null;
 }
 
-const ALL_PERMISSIONS: readonly AdminPermission[] = [
+const ADMIN_ONLY_PERMISSIONS: readonly AdminPermission[] = [
+  "user:read",
+  "user:create",
+  "user:update",
+  "user:delete"
+];
+
+const EDITOR_PERMISSIONS: readonly AdminPermission[] = [
   "content:read",
   "content:create",
   "content:update",
@@ -40,6 +51,11 @@ const ALL_PERMISSIONS: readonly AdminPermission[] = [
   "media:update",
   "media:delete",
   "media:link-terms"
+];
+
+const ALL_PERMISSIONS: readonly AdminPermission[] = [
+  ...EDITOR_PERMISSIONS,
+  ...ADMIN_ONLY_PERMISSIONS
 ];
 
 const AUTHOR_PERMISSIONS: readonly AdminPermission[] = [
@@ -63,7 +79,7 @@ const AUTHOR_OWN_SCOPED = new Set<AdminPermission>([
 
 const ROLE_PERMISSIONS = new Map<string, readonly AdminPermission[]>([
   ["admin", ALL_PERMISSIONS],
-  ["editor", ALL_PERMISSIONS],
+  ["editor", EDITOR_PERMISSIONS],
   ["author", AUTHOR_PERMISSIONS]
 ]);
 

@@ -50,6 +50,7 @@ import { MediaController } from "./controllers/api/MediaController.js";
 import { MetaController } from "./controllers/api/MetaController.js";
 import { TermController } from "./controllers/api/TermController.js";
 import { SettingsController } from "./controllers/api/SettingsController.js";
+import { UserController } from "./controllers/api/UserController.js";
 import { SettingsRepository } from "./repo/settings.repo.js";
 
 export const RESERVED_CORE_PREFIXES = [
@@ -357,6 +358,11 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
 
     const settingsController = p.injector.get<SettingsController>(SettingsController);
     settingsController?.setDependencies({
+      db: db?.db
+    });
+
+    const userController = p.injector.get<UserController>(UserController);
+    userController?.setDependencies({
       db: db?.db
     });
 
