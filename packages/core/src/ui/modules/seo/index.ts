@@ -1,6 +1,8 @@
 import type { AdminUiModuleDefinition } from "../index";
+import SeoContentPanel from "./SeoContentPanel.vue";
 import SeoRedirectsView from "./SeoRedirectsView.vue";
 import SeoSettingsPanel from "./SeoSettingsPanel.vue";
+import SeoTermPanel from "./SeoTermPanel.vue";
 
 export const seoAdminUiModule: AdminUiModuleDefinition = {
   id: "seo",
@@ -28,6 +30,22 @@ export const seoAdminUiModule: AdminUiModuleDefinition = {
       id: "seo-global-settings",
       title: "SEO",
       component: SeoSettingsPanel,
+      order: 20
+    }
+  ],
+  contentEditorPanels: [
+    {
+      id: "seo-meta",
+      title: "SEO",
+      component: SeoContentPanel,
+      order: 20
+    }
+  ],
+  termEditorPanels: [
+    {
+      id: "seo-meta",
+      title: "SEO",
+      component: SeoTermPanel,
       order: 20
     }
   ]
