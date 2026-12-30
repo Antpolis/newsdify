@@ -73,42 +73,51 @@ CREATE TABLE media (
 );
 
 CREATE TABLE terms (
-  id              uuid PRIMARY KEY,
-  taxonomy        text NOT NULL,
-  slug            text NOT NULL,
-  name            text NOT NULL,
-  description     text NOT NULL,
-  parent_id       uuid REFERENCES terms(id) ON DELETE SET NULL,
-  cover_media_id  uuid REFERENCES media(id) ON DELETE SET NULL,
-  created_at      timestamptz NOT NULL,
-  updated_at      timestamptz NOT NULL,
-  UNIQUE (taxonomy, slug)
+  id                    uuid PRIMARY KEY,
+  taxonomy              text NOT NULL,
+  locale                text NOT NULL,
+  translation_group_id  uuid,
+  slug                  text NOT NULL,
+  name                  text NOT NULL,
+  description           text NOT NULL,
+  parent_id             uuid REFERENCES terms(id) ON DELETE SET NULL,
+  cover_media_id        uuid REFERENCES media(id) ON DELETE SET NULL,
+  created_at            timestamptz NOT NULL,
+  updated_at            timestamptz NOT NULL,
+  UNIQUE (taxonomy, locale, slug)
 );
 
+CREATE INDEX idx_terms_translation_group ON terms (translation_group_id);
+CREATE INDEX idx_terms_taxonomy_locale ON terms (taxonomy, locale);
+
 CREATE TABLE contents (
-  id              uuid PRIMARY KEY,
-  type            text NOT NULL,
-  slug            text NOT NULL,
-  title           text NOT NULL,
-  excerpt         text NOT NULL,
-  body            text NOT NULL,
-  body_text       text NOT NULL,
-  search_vector   tsvector GENERATED ALWAYS AS (
-                    setweight(to_tsvector('simple', coalesce(title, '')), 'A') ||
-                    setweight(to_tsvector('simple', coalesce(excerpt, '')), 'B') ||
-                    setweight(to_tsvector('simple', coalesce(body_text, '')), 'C')
-                  ) STORED,
-  status          text NOT NULL,
-  author_id       uuid REFERENCES users(id) ON DELETE SET NULL,
-  cover_media_id  uuid REFERENCES media(id) ON DELETE SET NULL,
-  published_at    timestamptz,
-  created_at      timestamptz NOT NULL,
-  updated_at      timestamptz NOT NULL,
-  UNIQUE (type, slug)
+  id                    uuid PRIMARY KEY,
+  type                  text NOT NULL,
+  locale                text NOT NULL,
+  translation_group_id  uuid,
+  slug                  text NOT NULL,
+  title                 text NOT NULL,
+  excerpt               text NOT NULL,
+  body                  text NOT NULL,
+  body_text             text NOT NULL,
+  search_vector         tsvector GENERATED ALWAYS AS (
+                          setweight(to_tsvector('simple', coalesce(title, '')), 'A') ||
+                          setweight(to_tsvector('simple', coalesce(excerpt, '')), 'B') ||
+                          setweight(to_tsvector('simple', coalesce(body_text, '')), 'C')
+                        ) STORED,
+  status                text NOT NULL,
+  author_id             uuid REFERENCES users(id) ON DELETE SET NULL,
+  cover_media_id        uuid REFERENCES media(id) ON DELETE SET NULL,
+  published_at          timestamptz,
+  created_at            timestamptz NOT NULL,
+  updated_at            timestamptz NOT NULL,
+  UNIQUE (type, locale, slug)
 );
 
 CREATE INDEX idx_contents_search ON contents USING GIN (search_vector);
 CREATE INDEX idx_contents_status_published ON contents (type, status, published_at DESC);
+CREATE INDEX idx_contents_translation_group ON contents (translation_group_id);
+CREATE INDEX idx_contents_type_locale_status_published ON contents (type, locale, status, published_at DESC);
 ```
 
 ### Namespaced Metadata & Relationships
@@ -194,3 +203,4 @@ CREATE INDEX idx_plugin_records_data ON plugin_records USING GIN (data jsonb_pat
 - **Media ↔ Content:** `contents.cover_media_id` links the primary cover image; `contents.body` references inline media by `media_id` (UUID), mirrored into `content_media` on save for usage checks (`ON DELETE RESTRICT`) and single-query SSR preloading.
 - **Media ↔ Term:** `terms.cover_media_id` links a term's own banner/icon; `media_terms` organizes media into nested folders (`taxonomy = 'media_folder'`) or tags (`taxonomy = 'media_tag'`).
 - **Metadata & Settings isolation:** Each namespace (`'core'` or `pluginId`) owns at most one row per entity in `content_metadata` / `term_metadata` and one row in `settings`. Uninstalling a plugin cleanly removes its rows via `WHERE namespace = $1` and `WHERE plugin_id = $1`.
+- **Multi-language records (`SPEC-010`):** `contents` and `terms` each include a non-null BCP-47 `locale` column (e.g., `'en-US'`, `'th-TH'`) and a nullable UUIDv7 `translation_group_id` linking translated sibling rows. Composite unique constraints (`contents_type_locale_slug_unique` on `(type, locale, slug)` and `terms_taxonomy_locale_slug_unique` on `(taxonomy, locale, slug)`) allow identical slugs across distinct locales while preventing collisions within the same locale. Module configuration is stored in `settings` under `namespace = 'multilang'`. See [docs/guides/multilang-module.md](../guides/multilang-module.md) for the 3-step backfill migration and rollback runbook.
