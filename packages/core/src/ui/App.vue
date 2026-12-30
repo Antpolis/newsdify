@@ -23,6 +23,7 @@ async function handleLogout() {
           <router-link to="/contents">Contents</router-link>
           <router-link to="/terms">Terms</router-link>
           <router-link to="/media">Media</router-link>
+          <router-link v-if="authState.user.role === 'admin'" to="/users">Users</router-link>
           <router-link to="/settings">Settings</router-link>
           <router-link to="/setup">Setup</router-link>
         </nav>
