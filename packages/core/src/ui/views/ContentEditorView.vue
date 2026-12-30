@@ -2,8 +2,15 @@
 import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
-import { canEditContent } from "../auth";
+import { authState, canEditContent } from "../auth";
 import RichTextEditor from "../components/RichTextEditor.vue";
+
+interface UserItem {
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+}
 
 interface TermItem {
   id: string;
@@ -41,9 +48,26 @@ interface ContentDto {
   bodyText: string;
   status: string;
   authorId: string | null;
+  publishedAt: string | null;
   coverMediaId: string | null;
   terms?: ContentTermLink[];
   media?: ContentMediaLink[];
+}
+
+function toDateTimeLocal(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function fromDateTimeLocal(value: string): string | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) return null;
+  return date.toISOString();
 }
 
 const route = useRoute();
@@ -60,9 +84,14 @@ const bodyHtml = ref("");
 const status = ref("draft");
 const coverMediaId = ref("");
 const authorId = ref<string | null>(null);
+const selectedAuthorId = ref("");
+const publishedAtInput = ref("");
+const originalPublishedAt = ref<string | null>(null);
+const originalPublishedAtInput = ref("");
 
 const allTerms = ref<TermItem[]>([]);
 const allMedia = ref<MediaItem[]>([]);
+const allUsers = ref<UserItem[]>([]);
 const linkedTerms = ref<ContentTermLink[]>([]);
 const linkedMedia = ref<ContentMediaLink[]>([]);
 
@@ -75,6 +104,7 @@ const saving = ref(false);
 const error = ref("");
 const success = ref("");
 
+const isAdmin = computed(() => authState.user?.role === "admin");
 const readOnly = computed(() => !isNew.value && !canEditContent(authorId.value));
 
 function isTermSelected(termId: string): boolean {
@@ -129,10 +159,28 @@ async function loadOptions() {
   ]);
   allTerms.value = termsData.terms ?? [];
   allMedia.value = mediaData.items ?? [];
+
+  if (isAdmin.value) {
+    try {
+      const usersData = await apiFetch<{ users: UserItem[] }>("/api/admin/users");
+      allUsers.value = usersData.users ?? [];
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 403)) {
+        throw err;
+      }
+      allUsers.value = [];
+    }
+  }
 }
 
 async function loadContent() {
-  if (isNew.value) return;
+  if (isNew.value) {
+    selectedAuthorId.value = authState.user?.id ?? "";
+    publishedAtInput.value = "";
+    originalPublishedAt.value = null;
+    originalPublishedAtInput.value = "";
+    return;
+  }
   const record = await apiFetch<ContentDto>(`/api/admin/contents/${contentId.value}`);
   type.value = record.type;
   title.value = record.title;
@@ -141,6 +189,10 @@ async function loadContent() {
   bodyHtml.value = record.body || record.bodyText || "";
   status.value = record.status;
   authorId.value = record.authorId;
+  selectedAuthorId.value = record.authorId ?? "";
+  originalPublishedAt.value = record.publishedAt ?? null;
+  publishedAtInput.value = toDateTimeLocal(record.publishedAt);
+  originalPublishedAtInput.value = publishedAtInput.value;
   coverMediaId.value = record.coverMediaId ?? "";
   linkedTerms.value = (record.terms ?? []).map((t) => ({
     termId: t.termId,
@@ -159,7 +211,12 @@ async function save() {
   error.value = "";
   success.value = "";
 
-  const payload = {
+  const resolvedPublishedAt =
+    publishedAtInput.value === originalPublishedAtInput.value
+      ? originalPublishedAt.value
+      : fromDateTimeLocal(publishedAtInput.value);
+
+  const payload: Record<string, unknown> = {
     type: type.value,
     title: title.value.trim(),
     slug: slug.value.trim() || undefined,
@@ -167,10 +224,15 @@ async function save() {
     bodyText: bodyHtml.value,
     bodyFormat: "html" as const,
     status: status.value,
+    publishedAt: resolvedPublishedAt,
     coverMediaId: coverMediaId.value || null,
     terms: linkedTerms.value,
     media: linkedMedia.value
   };
+
+  if (isAdmin.value) {
+    payload.authorId = selectedAuthorId.value || null;
+  }
 
   try {
     if (isNew.value) {
@@ -180,10 +242,15 @@ async function save() {
       });
       router.replace({ name: "content-edit", params: { id: created.id } });
     } else {
-      await apiFetch(`/api/admin/contents/${contentId.value}`, {
+      const updated = await apiFetch<ContentDto>(`/api/admin/contents/${contentId.value}`, {
         method: "PATCH",
         body: JSON.stringify(payload)
       });
+      authorId.value = updated.authorId ?? authorId.value;
+      selectedAuthorId.value = updated.authorId ?? selectedAuthorId.value;
+      originalPublishedAt.value = updated.publishedAt ?? null;
+      publishedAtInput.value = toDateTimeLocal(updated.publishedAt);
+      originalPublishedAtInput.value = publishedAtInput.value;
       success.value = "Content saved.";
     }
   } catch (err) {
@@ -247,6 +314,49 @@ onMounted(async () => {
             <option value="draft">Draft</option>
             <option value="published">Published</option>
           </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="c-published-at">Publish Date (optional)</label>
+          <div style="display: flex; gap: 0.5rem; align-items: center;">
+            <input
+              id="c-published-at"
+              v-model="publishedAtInput"
+              type="datetime-local"
+              :disabled="readOnly"
+            />
+            <button
+              v-if="!readOnly && publishedAtInput"
+              type="button"
+              class="btn btn-sm"
+              @click="publishedAtInput = ''"
+            >
+              Clear
+            </button>
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="c-author">Author</label>
+          <select
+            v-if="isAdmin"
+            id="c-author"
+            v-model="selectedAuthorId"
+            :disabled="readOnly"
+          >
+            <option value="">Unassigned</option>
+            <option v-for="u in allUsers" :key="u.id" :value="u.id">
+              {{ u.name }} ({{ u.email }})
+            </option>
+          </select>
+          <input
+            v-else
+            id="c-author"
+            type="text"
+            :value="authorId || (isNew ? authState.user?.name || authState.user?.email || 'Current user' : 'Unassigned')"
+            disabled
+          />
         </div>
       </div>
 
