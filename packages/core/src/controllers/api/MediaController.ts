@@ -15,6 +15,7 @@ import {
   MediaError,
   MediaRepository
 } from "../../repo/media.repo.ts";
+import { fetchRemoteMedia } from "../../ulti/remote-media.ulti.ts";
 
 export interface MediaControllerDeps {
   db?: NewsdifyDatabase;
@@ -171,25 +172,42 @@ export class MediaController {
     if (!requirePermission(session.user, "media:upload", undefined, res)) return;
 
     try {
-      const file = await parseMultipart(req, res);
-      if (!file) {
-        res.status(400).json({ error: "Missing required file field 'file'", code: "MISSING_FILE" });
-        return;
-      }
-      const body = (req.body ?? {}) as { alt?: unknown; termIds?: unknown };
+      const isJson = Boolean(req.is("application/json"));
+      const file = isJson ? undefined : await parseMultipart(req, res);
+      const body = (req.body ?? {}) as { imageURL?: unknown; alt?: unknown; termIds?: unknown };
       const alt = typeof body.alt === "string" ? body.alt : undefined;
       const termIds = parseTermIdsField(body.termIds);
 
-      const item = await new MediaRepository(deps.db, new ConfigService({ db: deps.db }))
-        .configure(deps)
-        .uploadMedia({
-        buffer: file.buffer,
-        declaredMimeType: file.mimetype,
-        alt,
-        termIds,
-        actorId: session.user.id
-      });
-      res.status(201).json({ item });
+      if (file) {
+        const item = await new MediaRepository(deps.db, new ConfigService({ db: deps.db }))
+          .configure(deps)
+          .uploadMedia({
+            buffer: file.buffer,
+            declaredMimeType: file.mimetype,
+            alt,
+            termIds,
+            actorId: session.user.id
+          });
+        res.status(201).json({ item });
+        return;
+      }
+
+      if (typeof body.imageURL === "string" && body.imageURL.trim()) {
+        const remote = await fetchRemoteMedia(body.imageURL);
+        const item = await new MediaRepository(deps.db, new ConfigService({ db: deps.db }))
+          .configure(deps)
+          .uploadMedia({
+            buffer: remote.buffer,
+            declaredMimeType: remote.mimeType,
+            alt,
+            termIds,
+            actorId: session.user.id
+          });
+        res.status(201).json({ item });
+        return;
+      }
+
+      res.status(400).json({ error: "Missing required file field 'file'", code: "MISSING_FILE" });
     } catch (err) {
       handleMediaError(res, err);
     }
