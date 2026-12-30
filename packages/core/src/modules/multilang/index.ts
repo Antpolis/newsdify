@@ -1,5 +1,6 @@
 import type { CoreModuleContext, CoreModuleDefinition } from "../../interfaces/index.js";
 import { registerMultiLangAdminRoutes } from "./admin-routes.js";
+import { resolveLocaleFromPath, type LocaleRoutePayload } from "./routing.js";
 import { MultiLangStorage } from "./storage.js";
 
 export const multilangModule: CoreModuleDefinition = {
@@ -14,9 +15,29 @@ export const multilangModule: CoreModuleDefinition = {
       ctx.services.register("multilang.storage", storage);
     }
     registerMultiLangAdminRoutes(ctx, storage);
+
+    ctx.filters.add<LocaleRoutePayload>(
+      "public.route.resolve_locale",
+      async (payload) => {
+        if (!ctx.isEnabled() || !storage) {
+          return payload;
+        }
+        const settings = await storage.getSettings();
+        const resolved = resolveLocaleFromPath(payload.pathname, settings);
+        return {
+          ...payload,
+          strippedPathname: resolved.strippedPathname,
+          locale: resolved.locale,
+          dir: resolved.dir,
+          localePrefix: resolved.localePrefix,
+          redirect: resolved.redirect
+        };
+      }
+    );
   }
 };
 
 export * from "./types.js";
 export * from "./validation.js";
+export * from "./routing.js";
 export { MultiLangStorage, mergeMultiLangSettings } from "./storage.js";
