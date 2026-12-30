@@ -8,6 +8,7 @@ Welcome to the Newsdify documentation — a CMS built with **TypeScript**, **Nod
 - [project-layout.md](project-layout.md) — Workspace packages, `packages/core/src/` folders, and dependency direction rules.
 - [guides/user-guide.md](guides/user-guide.md) — How to use the Admin page (`/admin`).
 - [guides/developer-guide.md](guides/developer-guide.md) — How to extend user space with plugins, hooks, and Vue themes.
+- [guides/wordpress-rest-migration-runbook.md](guides/wordpress-rest-migration-runbook.md) — Step-by-step WordPress REST API migration, GitHub sub-issue sync, and rollback runbook.
 
 ## Architecture
 
