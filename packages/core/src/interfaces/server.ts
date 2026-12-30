@@ -1,9 +1,11 @@
 import type { Component } from "vue";
+import type { ModuleConfigEntry } from "./module.js";
 
 export interface SiteConfig {
   name?: string;
   domain?: string;
   theme?: string;
+  modules?: Record<string, ModuleConfigEntry>;
 }
 
 export interface DatabaseConfig {

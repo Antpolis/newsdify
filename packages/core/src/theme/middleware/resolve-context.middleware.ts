@@ -5,6 +5,7 @@ import type {
   ContentContext,
   NotFoundContext,
   TermContext,
+  UiContext,
   UiPagination,
   UiRedirectTarget,
   UiSiteInfo
@@ -39,6 +40,22 @@ export interface ResolveContextMiddlewareDeps {
     perPage: number;
   }) => Promise<{ items: ContentDto[]; total: number }>;
   listCategories?: () => Promise<TermDto[]>;
+  applyFilters?: <T = unknown>(hook: string, initialValue: T) => Promise<T>;
+}
+
+async function applyContextResolvedFilter(
+  applyFilters: ResolveContextMiddlewareDeps["applyFilters"],
+  context: UiContext
+): Promise<UiContext> {
+  if (!applyFilters) {
+    return context;
+  }
+  try {
+    const filtered = await applyFilters<UiContext>("public.context.resolved", context);
+    return filtered && typeof filtered === "object" ? filtered : context;
+  } catch {
+    return context;
+  }
 }
 
 function buildPagination(page: number, perPage: number, total: number): UiPagination {
@@ -90,12 +107,9 @@ export function createResolveContextMiddleware(
       if (deps.findRedirect) {
         const redirect = await deps.findRedirect(canonicalUrl);
         if (redirect) {
-          req.uiContext = buildNotFoundContext(
-            requestUrl,
-            canonicalUrl,
-            site,
-            categories,
-            redirect
+          req.uiContext = await applyContextResolvedFilter(
+            deps.applyFilters,
+            buildNotFoundContext(requestUrl, canonicalUrl, site, categories, redirect)
           );
           next();
           return;
@@ -104,7 +118,10 @@ export function createResolveContextMiddleware(
 
       const matched = registry.match(canonicalUrl);
       if (!matched) {
-        req.uiContext = buildNotFoundContext(requestUrl, canonicalUrl, site, categories);
+        req.uiContext = await applyContextResolvedFilter(
+          deps.applyFilters,
+          buildNotFoundContext(requestUrl, canonicalUrl, site, categories)
+        );
         next();
         return;
       }
@@ -134,7 +151,7 @@ export function createResolveContextMiddleware(
           items,
           pagination: buildPagination(page, perPage, total)
         };
-        req.uiContext = context;
+        req.uiContext = await applyContextResolvedFilter(deps.applyFilters, context);
         next();
         return;
       }
@@ -164,7 +181,7 @@ export function createResolveContextMiddleware(
           items,
           pagination: buildPagination(page, perPage, total)
         };
-        req.uiContext = context;
+        req.uiContext = await applyContextResolvedFilter(deps.applyFilters, context);
         next();
         return;
       }
@@ -173,7 +190,10 @@ export function createResolveContextMiddleware(
         const slug = matched.params.slug ?? "";
         const content = await deps.findContentByTypeAndSlug(matched.type, slug);
         if (!content) {
-          req.uiContext = buildNotFoundContext(requestUrl, canonicalUrl, site, categories);
+          req.uiContext = await applyContextResolvedFilter(
+            deps.applyFilters,
+            buildNotFoundContext(requestUrl, canonicalUrl, site, categories)
+          );
           next();
           return;
         }
@@ -193,7 +213,7 @@ export function createResolveContextMiddleware(
           categories,
           data: content
         };
-        req.uiContext = context;
+        req.uiContext = await applyContextResolvedFilter(deps.applyFilters, context);
         next();
         return;
       }
@@ -201,7 +221,10 @@ export function createResolveContextMiddleware(
       const slug = matched.params.slug ?? "";
       const term = await deps.findTermByTaxonomyAndSlug(matched.taxonomy, slug);
       if (!term) {
-        req.uiContext = buildNotFoundContext(requestUrl, canonicalUrl, site, categories);
+        req.uiContext = await applyContextResolvedFilter(
+          deps.applyFilters,
+          buildNotFoundContext(requestUrl, canonicalUrl, site, categories)
+        );
         next();
         return;
       }
@@ -229,7 +252,7 @@ export function createResolveContextMiddleware(
         items,
         pagination: buildPagination(page, perPage, total)
       };
-      req.uiContext = context;
+      req.uiContext = await applyContextResolvedFilter(deps.applyFilters, context);
       next();
     } catch (err) {
       next(err);

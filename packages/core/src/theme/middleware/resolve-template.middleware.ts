@@ -5,6 +5,7 @@ import { resolveTemplate, type ResolveTemplateOptions } from "../ssr.js";
 export interface ResolveTemplateMiddlewareDeps {
   getThemeOptions: () => ResolveTemplateOptions | undefined;
   emitEvent?: (event: string, payload: unknown) => Promise<void>;
+  applyFilters?: <T = unknown>(hook: string, initialValue: T) => Promise<T>;
   onError?: (err: unknown, ctx: UiContext) => void;
 }
 
@@ -25,7 +26,10 @@ export function createResolveTemplateMiddleware(
     }
 
     try {
-      const result = await resolveTemplate(ctx, themeOptions);
+      const result = await resolveTemplate(ctx, {
+        ...themeOptions,
+        applyFilters: themeOptions.applyFilters ?? deps.applyFilters
+      });
       if (result.error) {
         deps.onError?.(result.error, ctx);
       }

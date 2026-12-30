@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { authState, canEditContent } from "../auth";
 import RichTextEditor from "../components/RichTextEditor.vue";
+import { getEnabledContentEditorPanels } from "../modules";
 
 interface UserItem {
   id: string;
@@ -106,6 +107,7 @@ const success = ref("");
 
 const isAdmin = computed(() => authState.user?.role === "admin");
 const readOnly = computed(() => !isNew.value && !canEditContent(authorId.value));
+const contentEditorPanels = computed(() => getEnabledContentEditorPanels());
 
 function isTermSelected(termId: string): boolean {
   return linkedTerms.value.some((t) => t.termId === termId);
@@ -465,6 +467,22 @@ onMounted(async () => {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div
+        v-for="panel in contentEditorPanels"
+        :key="`${panel.moduleId}-${panel.id}`"
+        class="form-group"
+      >
+        <label>{{ panel.title }}</label>
+        <component
+          :is="panel.component"
+          :content-id="contentId"
+          :type="type"
+          :title="title"
+          :slug="slug"
+          :read-only="readOnly"
+        />
       </div>
 
       <div v-if="!readOnly" class="actions">

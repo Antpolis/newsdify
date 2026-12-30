@@ -22,6 +22,8 @@ Newsdify enforces a strict three-package layout under `packages/`: **`core`**, *
 - `hooks/` — Base `EventHook` (`event.hook.ts`) and `FilterHook` (`filter.hook.ts`), plus domain hook classes under `hooks/event/*-event.hook.ts` and `hooks/filter/*-filter.hook.ts`.
 - `ulti/` — Plain utility helpers (`<name>.ulti.ts`, e.g. `password.ulti.ts`).
 - `ui/` — Admin Vue 3 SPA (`vue-router`).
+- `ui/modules/` — Admin UI views, routes, and editor/settings panels for built-in core modules (`ui/modules/<id>/`).
+- `modules/` — First-party built-in core modules (`modules/<id>/`), static registry (`modules/index.ts`), and `ModuleManager` (`modules/module-manager.ts`).
 - `theme/` — Public theme loader, URL resolver, template hierarchy, and Vue 3 SSR renderer.
 - `interfaces/` — Core server/config interfaces.
 

@@ -4,8 +4,10 @@ import {
   NEWSDIFY_HEAD_COLLECTOR,
   NEWSDIFY_UI_CONTEXT,
   type HeadCollector,
+  type HeadTag,
   type HeadTagPosition,
-  type UiContext
+  type UiContext,
+  type UiSeoMeta
 } from "../interfaces/index.js";
 import { matchTemplateName, type TemplateHierarchyFilter } from "./hierarchy.js";
 
@@ -88,17 +90,40 @@ function buildJsonLd(ctx: UiContext): Record<string, unknown> | null {
   return null;
 }
 
+export type SsrApplyFilters = <T = unknown>(hook: string, initialValue: T) => Promise<T>;
+
+async function resolveHtmlLang(
+  ctx: UiContext,
+  applyFilters?: SsrApplyFilters
+): Promise<string> {
+  if (!applyFilters) {
+    return "en";
+  }
+  try {
+    const result = await applyFilters<{ lang: string; ctx: UiContext }>("public.html.lang", {
+      lang: "en",
+      ctx
+    });
+    const raw = result && typeof result.lang === "string" ? result.lang.trim() : "";
+    return raw.length > 0 ? raw : "en";
+  } catch {
+    return "en";
+  }
+}
+
 function buildHtmlShell(options: {
   bodyHtml: string;
+  lang: string;
   title: string;
   description?: string;
+  robots?: string;
   ogTitle?: string;
   ogDescription?: string;
   ogImage?: string;
   ogUrl?: string;
   ogType?: string;
   canonicalUrl?: string;
-  jsonLd?: Record<string, unknown> | null;
+  jsonLd?: Record<string, unknown> | Record<string, unknown>[] | null;
   cssHref: string;
   headCollector?: HeadCollector;
 }): string {
@@ -112,6 +137,11 @@ function buildHtmlShell(options: {
   if (options.description) {
     metaTags.push(
       `  <meta name="description" content="${escapeHtml(options.description)}">`
+    );
+  }
+  if (options.robots) {
+    metaTags.push(
+      `  <meta name="robots" content="${escapeHtml(options.robots)}">`
     );
   }
   if (options.ogTitle) {
@@ -155,7 +185,7 @@ function buildHtmlShell(options: {
   const afterBody = afterBodyRaw ? `\n${afterBodyRaw}` : "";
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeHtml(options.lang)}">
 <head>
 ${beforeHead}  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -168,9 +198,9 @@ ${beforeBody}${options.bodyHtml}${afterBody}
 </html>`;
 }
 
-function buildDefault404Html(siteName: string): string {
+function buildDefault404Html(siteName: string, lang = "en"): string {
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeHtml(lang)}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -186,9 +216,9 @@ function buildDefault404Html(siteName: string): string {
 </html>`;
 }
 
-function buildSafe500Html(siteName: string): string {
+function buildSafe500Html(siteName: string, lang = "en"): string {
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeHtml(lang)}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -209,6 +239,7 @@ export interface ResolveTemplateOptions {
   cssHref?: string;
   uiComponents?: Record<string, Component>;
   applyHierarchyFilter?: TemplateHierarchyFilter;
+  applyFilters?: SsrApplyFilters;
 }
 
 /**
@@ -232,17 +263,19 @@ export async function resolveTemplate(
   );
   const template = templateName ? theme.templates[templateName] : undefined;
 
+  const htmlLang = await resolveHtmlLang(ctx, options.applyFilters);
+
   if (!template) {
     if (ctx.kind === "not_found") {
       return {
         statusCode: ctx.statusCode ?? 404,
-        html: buildDefault404Html(siteName),
+        html: buildDefault404Html(siteName, htmlLang),
         templateName: null
       };
     }
     return {
       statusCode: 500,
-      html: buildSafe500Html(siteName),
+      html: buildSafe500Html(siteName, htmlLang),
       templateName: null
     };
   }
@@ -300,21 +333,78 @@ export async function resolveTemplate(
     });
 
     const bodyHtml = await renderToString(app);
-    const title = ctx.seo?.title ?? siteName;
-    const description = ctx.seo?.description ?? ctx.site?.description;
 
-    const canonicalUrl = ctx.seo?.canonicalUrl ?? ctx.canonicalUrl;
+    let seo: UiSeoMeta = ctx.seo ?? {};
+    if (options.applyFilters) {
+      try {
+        const filteredSeo = await options.applyFilters<{ seo: UiSeoMeta; ctx: UiContext }>(
+          "public.seo.meta",
+          { seo, ctx }
+        );
+        if (filteredSeo && typeof filteredSeo.seo === "object" && filteredSeo.seo !== null) {
+          seo = filteredSeo.seo;
+        }
+      } catch {
+        // Keep previous seo on filter failure
+      }
+    }
+
+    let jsonLd: Record<string, unknown> | Record<string, unknown>[] | null = buildJsonLd(ctx);
+    if (options.applyFilters) {
+      try {
+        const filteredJsonLd = await options.applyFilters<{
+          jsonLd: Record<string, unknown> | Record<string, unknown>[] | null;
+          ctx: UiContext;
+        }>("public.json_ld", { jsonLd, ctx });
+        if (filteredJsonLd && "jsonLd" in filteredJsonLd) {
+          jsonLd = filteredJsonLd.jsonLd;
+        }
+      } catch {
+        // Keep previous jsonLd on filter failure
+      }
+    }
+
+    if (options.applyFilters) {
+      try {
+        const filteredHead = await options.applyFilters<{ tags: HeadTag[]; ctx: UiContext }>(
+          "public.head.tags",
+          { tags: [], ctx }
+        );
+        if (filteredHead && Array.isArray(filteredHead.tags)) {
+          for (const tag of filteredHead.tags) {
+            if (
+              tag &&
+              typeof tag.html === "string" &&
+              (tag.position === "beforeHead" ||
+                tag.position === "afterHead" ||
+                tag.position === "beforeBody" ||
+                tag.position === "afterBody")
+            ) {
+              headCollector.push(tag.position, [tag.html]);
+            }
+          }
+        }
+      } catch {
+        // Skip head tags on filter failure
+      }
+    }
+
+    const title = seo.title ?? siteName;
+    const description = seo.description ?? ctx.site?.description;
+    const canonicalUrl = seo.canonicalUrl ?? ctx.canonicalUrl;
     const html = buildHtmlShell({
       bodyHtml,
+      lang: htmlLang,
       title,
       description,
-      ogTitle: ctx.seo?.ogTitle ?? title,
-      ogDescription: ctx.seo?.ogDescription ?? description,
-      ogImage: ctx.seo?.ogImage,
+      robots: seo.robots,
+      ogTitle: seo.ogTitle ?? title,
+      ogDescription: seo.ogDescription ?? description,
+      ogImage: seo.ogImage,
       ogUrl: canonicalUrl,
-      ogType: ctx.seo?.ogType,
+      ogType: seo.ogType,
       canonicalUrl,
-      jsonLd: buildJsonLd(ctx),
+      jsonLd,
       cssHref,
       headCollector
     });
@@ -327,7 +417,7 @@ export async function resolveTemplate(
   } catch (error) {
     return {
       statusCode: 500,
-      html: buildSafe500Html(siteName),
+      html: buildSafe500Html(siteName, htmlLang),
       templateName,
       error
     };

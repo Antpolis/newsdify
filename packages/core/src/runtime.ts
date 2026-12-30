@@ -10,13 +10,19 @@ import { PlatformExpress } from "@tsed/platform-express";
 import { PlatformBuilder } from "@tsed/platform-http";
 import type { Component } from "vue";
 import type {
+  CoreModuleContext,
+  CoreModuleDefinition,
+  CoreModuleErrorRecord,
   EventCallback,
   FilterCallback,
   PluginContext,
   PluginDefinition,
   PluginManifest,
+  PublicMiddlewareHandler,
   RouteHandler
 } from "./interfaces/index.js";
+import { requireAdminAuth, verifyCsrfRequest } from "./admin/auth.js";
+import { BUILT_IN_MODULES, ModuleManager } from "./modules/index.js";
 import { InMemoryDataStore, PermissionError, type PluginDataStore } from "./data.js";
 import type { DatabaseConnection } from "./db/client.js";
 import type { DevThemeLoader, SiteConfig } from "./interfaces/index.js";
@@ -49,6 +55,7 @@ import { HealthController } from "./controllers/api/HealthController.js";
 import { MediaController } from "./controllers/api/MediaController.js";
 import { MetaController } from "./controllers/api/MetaController.js";
 import { TermController } from "./controllers/api/TermController.js";
+import { ModulesController } from "./controllers/api/ModulesController.js";
 import { SettingsController } from "./controllers/api/SettingsController.js";
 import { UserController } from "./controllers/api/UserController.js";
 import { SettingsRepository } from "./repo/settings.repo.js";
@@ -66,6 +73,22 @@ export const RESERVED_CORE_PREFIXES = [
 function isReservedCorePath(candidatePath: string): boolean {
   const normalized = candidatePath.startsWith("/") ? candidatePath : `/${candidatePath}`;
   return RESERVED_CORE_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+  );
+}
+
+const RESERVED_MODULE_PUBLIC_PREFIXES = [
+  "/api",
+  "/admin",
+  "/themes",
+  "/uploads",
+  "/ready",
+  "/health"
+] as const;
+
+function isReservedModulePublicPath(candidatePath: string): boolean {
+  const normalized = candidatePath.startsWith("/") ? candidatePath : `/${candidatePath}`;
+  return RESERVED_MODULE_PUBLIC_PREFIXES.some(
     (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
   );
 }
@@ -88,6 +111,7 @@ export interface WebsiteRuntimeOptions {
   siteConfig?: SiteConfig;
   adminDistDir?: string;
   uiComponents?: Record<string, Component>;
+  extraModules?: readonly CoreModuleDefinition[];
 }
 
 function resolveDefaultAdminDistDir(): string | undefined {
@@ -109,6 +133,8 @@ export interface WebsiteRuntime {
   loadedPlugins: Map<string, PluginManifest>;
   loadedTheme: LoadedTheme | undefined;
   pluginErrors: PluginErrorRecord[];
+  moduleManager: ModuleManager;
+  moduleErrors: CoreModuleErrorRecord[];
   loadPluginFromDir(pluginDir: string): Promise<PluginManifest>;
   loadTheme(themeId: string): Promise<LoadedTheme | undefined>;
   markReady(): void;
@@ -124,6 +150,8 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
   app.use(express.json());
   app.use(cookieParser());
   const pluginRouter = express.Router();
+  const modulePublicRouter = express.Router();
+  const moduleAdminRouter = express.Router();
 
   const enableLog = options?.logger ?? false;
   const log = (level: "info" | "warn" | "error", msg: string, meta?: Record<string, unknown>) => {
@@ -136,10 +164,56 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
   let db: DatabaseConnection | undefined = options?.db;
   const loadedPlugins = new Map<string, PluginManifest>();
   const pluginErrors: PluginErrorRecord[] = [];
+  const moduleErrors: CoreModuleErrorRecord[] = [];
   let loadedTheme: LoadedTheme | undefined;
 
-  const eventListeners = new Map<string, Array<{ pluginId: string; handler: EventCallback }>>();
-  const filterHandlers = new Map<string, Array<{ pluginId: string; handler: FilterCallback }>>();
+  const allModules: CoreModuleDefinition[] = [
+    ...BUILT_IN_MODULES,
+    ...(options?.extraModules ?? [])
+  ];
+  const moduleManager = new ModuleManager({
+    modules: allModules,
+    siteConfig: options?.siteConfig ?? {},
+    settingsRepo: db ? new SettingsRepository(db.db) : undefined,
+    logger: {
+      warn: (msg, meta) => log("warn", msg, meta),
+      error: (msg, meta) => log("error", msg, meta)
+    }
+  });
+  let modulesBooted = false;
+
+  const recordModuleError = (
+    moduleId: string,
+    phase: CoreModuleErrorRecord["phase"],
+    target: string | undefined,
+    err: unknown
+  ) => {
+    const message = err instanceof Error ? err.message : String(err);
+    moduleErrors.push({
+      moduleId,
+      phase,
+      target,
+      error: message,
+      timestamp: new Date().toISOString()
+    });
+    log("error", "Core module error", { moduleId, phase, target, error: message });
+  };
+
+  interface RegisteredEventListener {
+    pluginId: string;
+    handler: EventCallback;
+    isModule?: boolean;
+    isEnabled?: () => boolean;
+  }
+  interface RegisteredFilterHandler {
+    pluginId: string;
+    handler: FilterCallback;
+    isModule?: boolean;
+    isEnabled?: () => boolean;
+  }
+
+  const eventListeners = new Map<string, RegisteredEventListener[]>();
+  const filterHandlers = new Map<string, RegisteredFilterHandler[]>();
   const publicMiddlewares: RegisteredPluginPublicMiddleware[] = [];
   const services = new Map<string, unknown>();
 
@@ -149,16 +223,21 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
 
   async function emitEvent<T = unknown>(event: string, payload: T): Promise<void> {
     const listeners = eventListeners.get(event) ?? [];
-    for (const { pluginId, handler } of listeners) {
+    for (const { pluginId, handler, isModule, isEnabled } of listeners) {
+      if (isEnabled && !isEnabled()) continue;
       try {
         await handler(payload);
       } catch (err) {
-        pluginErrors.push({
-          pluginId,
-          phase: "event",
-          target: event,
-          error: err instanceof Error ? err : new Error(String(err))
-        });
+        if (isModule) {
+          recordModuleError(pluginId, "event", event, err);
+        } else {
+          pluginErrors.push({
+            pluginId,
+            phase: "event",
+            target: event,
+            error: err instanceof Error ? err : new Error(String(err))
+          });
+        }
       }
     }
   }
@@ -166,19 +245,208 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
   async function applyFilters<T = unknown>(hook: string, initialValue: T): Promise<T> {
     const handlers = filterHandlers.get(hook) ?? [];
     let current = initialValue;
-    for (const { pluginId, handler } of handlers) {
+    for (const { pluginId, handler, isModule, isEnabled } of handlers) {
+      if (isEnabled && !isEnabled()) continue;
       try {
         current = (await handler(current)) as T;
       } catch (err) {
-        pluginErrors.push({
-          pluginId,
-          phase: "filter",
-          target: hook,
-          error: err instanceof Error ? err : new Error(String(err))
-        });
+        if (isModule) {
+          recordModuleError(pluginId, "filter", hook, err);
+        } else {
+          pluginErrors.push({
+            pluginId,
+            phase: "filter",
+            target: hook,
+            error: err instanceof Error ? err : new Error(String(err))
+          });
+        }
       }
     }
     return current;
+  }
+
+  function registerModulePublicRoute(
+    moduleId: string,
+    method: "get" | "post",
+    routePath: string,
+    handler: RouteHandler
+  ) {
+    const normalizedPath = routePath.startsWith("/") ? routePath : `/${routePath}`;
+    if (isReservedModulePublicPath(normalizedPath)) {
+      throw new PermissionError(
+        moduleId,
+        `Module public route "${normalizedPath}" conflicts with reserved core prefix`
+      );
+    }
+
+    modulePublicRouter[method](normalizedPath, async (req, res, next) => {
+      if (!moduleManager.isModuleEnabled(moduleId)) {
+        next();
+        return;
+      }
+      try {
+        const result = await handler({
+          params: (req.params as Record<string, string>) ?? {},
+          query: (req.query as Record<string, unknown>) ?? {},
+          body: req.body
+        });
+        res.json(result);
+      } catch (err) {
+        recordModuleError(moduleId, "route", normalizedPath, err);
+        res.status(500).json({ error: "Module route error", moduleId });
+      }
+    });
+  }
+
+  function registerModulePublicUse(
+    moduleId: string,
+    routePath: string,
+    handler: PublicMiddlewareHandler
+  ) {
+    const normalizedPath = routePath.startsWith("/") ? routePath : `/${routePath}`;
+    if (isReservedModulePublicPath(normalizedPath)) {
+      throw new PermissionError(
+        moduleId,
+        `Module public route "${normalizedPath}" conflicts with reserved core prefix`
+      );
+    }
+
+    modulePublicRouter.use(normalizedPath, (req, res, next) => {
+      if (!moduleManager.isModuleEnabled(moduleId)) {
+        next();
+        return;
+      }
+      try {
+        Promise.resolve(handler(req, res, next)).catch((err) => {
+          recordModuleError(moduleId, "publicMiddleware", normalizedPath, err);
+          next();
+        });
+      } catch (err) {
+        recordModuleError(moduleId, "publicMiddleware", normalizedPath, err);
+        next();
+      }
+    });
+  }
+
+  function registerModuleAdminRoute(
+    moduleId: string,
+    method: "get" | "post" | "put" | "patch" | "delete",
+    routePath: string,
+    handler: RouteHandler
+  ) {
+    const normalizedPath = routePath.startsWith("/") ? routePath : `/${routePath}`;
+    const fullPath = `/${moduleId}${normalizedPath}`;
+
+    moduleAdminRouter[method](fullPath, async (req, res) => {
+      if (!verifyCsrfRequest(req)) {
+        res.status(403).json({ error: "CSRF validation failed" });
+        return;
+      }
+      const session = await requireAdminAuth(db?.db, req, res);
+      if (!session) return;
+      if (session.user.role !== "admin" && session.user.role !== "editor") {
+        res.status(403).json({ error: "Forbidden" });
+        return;
+      }
+      if (!moduleManager.isModuleEnabled(moduleId)) {
+        res.status(404).json({ error: "Module not found", moduleId });
+        return;
+      }
+      try {
+        const result = await handler({
+          params: (req.params as Record<string, string>) ?? {},
+          query: (req.query as Record<string, unknown>) ?? {},
+          body: req.body
+        });
+        res.json(result);
+      } catch (err) {
+        recordModuleError(moduleId, "route", `/api/admin/modules${fullPath}`, err);
+        res.status(500).json({ error: "Module route error", moduleId });
+      }
+    });
+  }
+
+  async function bootModules(): Promise<void> {
+    if (modulesBooted) return;
+    modulesBooted = true;
+    await moduleManager.loadFromDatabase();
+
+    for (const def of allModules) {
+      const ctx: CoreModuleContext = {
+        moduleId: def.id,
+        db: db?.db,
+        siteConfig: options?.siteConfig ?? {},
+        moduleConfig: (options?.siteConfig?.modules?.[def.id] as Record<string, unknown>) ?? {},
+        isEnabled: () => moduleManager.isModuleEnabled(def.id),
+        events: {
+          on: (event, handler) => {
+            const list = eventListeners.get(event) ?? [];
+            list.push({
+              pluginId: def.id,
+              handler: handler as EventCallback,
+              isModule: true,
+              isEnabled: () => moduleManager.isModuleEnabled(def.id)
+            });
+            eventListeners.set(event, list);
+          }
+        },
+        filters: {
+          add: (hook, handler) => {
+            const list = filterHandlers.get(hook) ?? [];
+            list.push({
+              pluginId: def.id,
+              handler: handler as FilterCallback,
+              isModule: true,
+              isEnabled: () => moduleManager.isModuleEnabled(def.id)
+            });
+            filterHandlers.set(hook, list);
+          }
+        },
+        publicRoutes: {
+          get: (routePath, handler) => registerModulePublicRoute(def.id, "get", routePath, handler),
+          post: (routePath, handler) => registerModulePublicRoute(def.id, "post", routePath, handler),
+          use: (routePath, handler) => registerModulePublicUse(def.id, routePath, handler)
+        },
+        adminRoutes: {
+          get: (routePath, handler) => registerModuleAdminRoute(def.id, "get", routePath, handler),
+          post: (routePath, handler) => registerModuleAdminRoute(def.id, "post", routePath, handler),
+          put: (routePath, handler) => registerModuleAdminRoute(def.id, "put", routePath, handler),
+          patch: (routePath, handler) => registerModuleAdminRoute(def.id, "patch", routePath, handler),
+          delete: (routePath, handler) => registerModuleAdminRoute(def.id, "delete", routePath, handler)
+        },
+        publicMiddlewares: {
+          use: (handler) => {
+            publicMiddlewares.push({
+              pluginId: def.id,
+              handler: (req, res, next) => {
+                if (!moduleManager.isModuleEnabled(def.id)) {
+                  next();
+                  return;
+                }
+                return handler(req, res, next);
+              }
+            });
+          }
+        },
+        services: {
+          register: (name, service) => {
+            services.set(name, service);
+          },
+          get: <T = unknown>(name: string) => services.get(name) as T | undefined
+        },
+        logger: {
+          info: (msg, meta) => log("info", msg, { moduleId: def.id, ...meta }),
+          warn: (msg, meta) => log("warn", msg, { moduleId: def.id, ...meta }),
+          error: (msg, meta) => log("error", msg, { moduleId: def.id, ...meta })
+        }
+      };
+
+      try {
+        await def.setup(ctx);
+      } catch (err) {
+        recordModuleError(def.id, "setup", def.id, err);
+      }
+    }
   }
 
   function registerPluginRoute(
@@ -299,6 +567,8 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
   }
 
   async function listen(port: number, host = "0.0.0.0"): Promise<Server> {
+    await bootModules();
+
     const p = await PlatformExpress.bootstrap(TsedServer, {
       httpPort: false,
       httpsPort: false,
@@ -366,6 +636,17 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       db: db?.db
     });
 
+    const modulesController = p.injector.get<ModulesController>(ModulesController);
+    modulesController?.setDependencies({
+      db: db?.db,
+      moduleManager,
+      logger: {
+        info: (msg, meta) => log("info", msg, meta),
+        warn: (msg, meta) => log("warn", msg, meta),
+        error: (msg, meta) => log("error", msg, meta)
+      }
+    });
+
     const rawApp = p.app.rawApp as Express;
     // ADR-003: Core Ts.ED routes mount BEFORE plugin routes.
     // Delegate only core HTTP paths to Ts.ED so its catch-all 404 handler
@@ -382,6 +663,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         })
       );
     }
+    app.use("/api/admin/modules", moduleAdminRouter);
     app.use((req, res, next) => {
       if (isReservedCorePath(req.path)) {
         if (
@@ -511,6 +793,8 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       );
     }
 
+    app.use(modulePublicRouter);
+
     // ADR-003: 5-stage public SSR middleware pipeline mounts strictly LAST for GET/HEAD
     const publicOnly: express.RequestHandler = (req, res, next) => {
       if (req.method !== "GET" && req.method !== "HEAD") {
@@ -525,6 +809,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     };
 
     const resolveContextMiddleware = createResolveContextMiddleware({
+      applyFilters,
       site: () => ({
         name: options?.siteConfig?.name ?? "Newsdify",
         domain: options?.siteConfig?.domain
@@ -612,6 +897,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
           : undefined;
       },
       emitEvent,
+      applyFilters,
       onError: (err, ctx) => {
         const theme = loadedTheme ?? activeDevTheme;
         log("error", "Theme SSR render failed", {
@@ -726,6 +1012,8 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       return loadedTheme;
     },
     pluginErrors,
+    moduleManager,
+    moduleErrors,
     loadPluginFromDir,
     loadTheme,
     markReady: () => {
