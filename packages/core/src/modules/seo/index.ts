@@ -1,6 +1,7 @@
 import type { CoreModuleContext, CoreModuleDefinition } from "../../interfaces/index.js";
 import { registerSeoAdminRoutes } from "./admin-routes.js";
 import { registerSeoPublicRoutes } from "./public-routes.js";
+import { registerSeoSsrHooks } from "./ssr-hooks.js";
 import { SeoStorage } from "./storage.js";
 
 export const seoModule: CoreModuleDefinition = {
@@ -16,6 +17,7 @@ export const seoModule: CoreModuleDefinition = {
     }
     registerSeoAdminRoutes(ctx, storage);
     registerSeoPublicRoutes(ctx, storage);
+    registerSeoSsrHooks(ctx, storage);
   }
 };
 
