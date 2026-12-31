@@ -28,7 +28,7 @@ export class TermController {
   }
 
   private createService(db: NewsdifyDatabase): TermService {
-    return new TermService(db, undefined, undefined, {
+    return new TermService(db).setHooks({
       applyFilters: this.deps.applyFilters,
       emitEvent: this.deps.emitEvent
     });
