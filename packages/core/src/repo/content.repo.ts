@@ -13,11 +13,14 @@ import {
   CONTENT_BODY_HTML_FILTER,
   CONTENT_CREATED_EVENT,
   CONTENT_DELETED_EVENT,
+  CONTENT_STATUSES_FILTER,
+  CONTENT_TYPES_FILTER,
   CONTENT_UPDATED_EVENT,
   type ContentBodyHtmlPayload,
   type ContentDeletedEventPayload,
   type ContentMutationEventPayload,
-  type ContentSavePayload
+  type ContentSavePayload,
+  type MetadataOption
 } from "../hooks/index.js";
 import { validate as isUuid } from "uuid";
 import {
@@ -185,10 +188,32 @@ export class ContentService extends BaseRepository<ContentDto> {
   constructor(
     @Inject(NEWSDIFY_DB) db: NewsdifyDatabase,
     @Inject(ContentEventHook) private readonly contentEventHook?: ContentEventHook,
-    @Inject(ContentFilterHook) private readonly contentFilterHook?: ContentFilterHook
+    @Inject(ContentFilterHook) private readonly contentFilterHook?: ContentFilterHook,
+    deps?: Pick<ContentServiceDeps, "applyFilters" | "emitEvent">
   ) {
     super();
     this.db = db;
+    this.applyFilters = deps?.applyFilters;
+    this.emitEvent = deps?.emitEvent;
+  }
+
+  private async getValidTypes(): Promise<MetadataOption[]> {
+    if (this.applyFilters) {
+      return this.applyFilters<MetadataOption[]>(CONTENT_TYPES_FILTER, [...DEFAULT_CONTENT_TYPES]);
+    }
+    return this.contentFilterHook ? this.contentFilterHook.getTypes() : [...DEFAULT_CONTENT_TYPES];
+  }
+
+  private async getValidStatuses(): Promise<MetadataOption[]> {
+    if (this.applyFilters) {
+      return this.applyFilters<MetadataOption[]>(
+        CONTENT_STATUSES_FILTER,
+        [...DEFAULT_CONTENT_STATUSES]
+      );
+    }
+    return this.contentFilterHook
+      ? this.contentFilterHook.getStatuses()
+      : [...DEFAULT_CONTENT_STATUSES];
   }
 
   override getById(id: string): Promise<ContentDto | null> {
@@ -470,12 +495,8 @@ export class ContentService extends BaseRepository<ContentDto> {
 
   async createContent(input: CreateContentInput, actorId: string): Promise<ContentDto> {
     const type = typeof input.type === "string" ? input.type.trim() : "";
-    const validTypes = this.contentFilterHook
-      ? await this.contentFilterHook.getTypes()
-      : [...DEFAULT_CONTENT_TYPES];
-    const validStatuses = this.contentFilterHook
-      ? await this.contentFilterHook.getStatuses()
-      : [...DEFAULT_CONTENT_STATUSES];
+    const validTypes = await this.getValidTypes();
+    const validStatuses = await this.getValidStatuses();
     if (!type || !validTypes.some((t) => t.name === type)) {
       throw new ContentServiceError(400, "INVALID_CONTENT_TYPE", `Unsupported content type: ${type || "(empty)"}`);
     }
@@ -627,12 +648,8 @@ export class ContentService extends BaseRepository<ContentDto> {
     const existing = await this.getContentRowById(id);
 
     const nextType = input.type !== undefined ? input.type.trim() : existing.type;
-    const validTypes = this.contentFilterHook
-      ? await this.contentFilterHook.getTypes()
-      : [...DEFAULT_CONTENT_TYPES];
-    const validStatuses = this.contentFilterHook
-      ? await this.contentFilterHook.getStatuses()
-      : [...DEFAULT_CONTENT_STATUSES];
+    const validTypes = await this.getValidTypes();
+    const validStatuses = await this.getValidStatuses();
     if (!nextType || !validTypes.some((t) => t.name === nextType)) {
       throw new ContentServiceError(400, "INVALID_CONTENT_TYPE", `Unsupported content type: ${nextType}`);
     }

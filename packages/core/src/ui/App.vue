@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { computed, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { authState, logout } from "./auth";
 import { type AdminLocale, useI18n } from "./i18n";
+import { metaState } from "./meta";
 import { getEnabledNavItems } from "./modules";
 import { isNavigating } from "./router";
 
@@ -10,35 +11,58 @@ const router = useRouter();
 const route = useRoute();
 const { locale, setLocale, supportedLocales, localeLabels, t } = useI18n();
 const moduleNavItems = computed(() => getEnabledNavItems());
-const modulesMenuOpen = ref(false);
-const modulesMenuRef = ref<HTMLElement | null>(null);
 
+const mobileOpen = ref(false);
+const contentsExpanded = ref(false);
+const termsExpanded = ref(false);
+const modulesExpanded = ref(false);
+const contentsHovered = ref(false);
+const termsHovered = ref(false);
+const modulesHovered = ref(false);
+
+const isContentsRoute = computed(() => route.path.startsWith("/contents"));
+const isTermsRoute = computed(() => route.path.startsWith("/terms"));
 const isModuleRouteActive = computed(() =>
-  moduleNavItems.value.some((item) => route.path === item.to || route.path.startsWith(`${item.to}/`)),
+  moduleNavItems.value.some((item) => route.path === item.to || route.path.startsWith(`${item.to}/`))
+);
+
+const firstTaxonomy = computed(() => metaState.taxonomies[0]?.name ?? "category");
+
+const activeContentType = computed(() =>
+  route.path === "/contents" && typeof route.query.type === "string" ? route.query.type : ""
+);
+
+const activeTaxonomy = computed(() => {
+  if (route.path !== "/terms") return "";
+  return typeof route.query.taxonomy === "string" && route.query.taxonomy
+    ? route.query.taxonomy
+    : firstTaxonomy.value;
+});
+
+const showContentsSubmenu = computed(
+  () => contentsExpanded.value || contentsHovered.value || isContentsRoute.value
+);
+const showTermsSubmenu = computed(
+  () => termsExpanded.value || termsHovered.value || isTermsRoute.value
+);
+const showModulesSubmenu = computed(
+  () => modulesExpanded.value || modulesHovered.value || isModuleRouteActive.value
 );
 
 watch(
   () => route.fullPath,
   () => {
-    modulesMenuOpen.value = false;
-  },
+    mobileOpen.value = false;
+  }
 );
 
-function handleDocumentClick(event: MouseEvent) {
-  if (!modulesMenuOpen.value) return;
-  const target = event.target as Node | null;
-  if (modulesMenuRef.value && target && !modulesMenuRef.value.contains(target)) {
-    modulesMenuOpen.value = false;
-  }
+function handleContentsClick() {
+  contentsExpanded.value = true;
 }
 
-onMounted(() => {
-  document.addEventListener("click", handleDocumentClick);
-});
-
-onBeforeUnmount(() => {
-  document.removeEventListener("click", handleDocumentClick);
-});
+function handleTermsClick() {
+  termsExpanded.value = true;
+}
 
 function handleLocaleChange(event: Event) {
   const target = event.target as HTMLSelectElement;
@@ -52,67 +76,202 @@ async function handleLogout() {
 </script>
 
 <template>
-  <div class="app-shell">
+  <div :class="['app-shell', authState.user ? 'has-sidebar' : '']">
     <div v-if="isNavigating" class="nav-progress-bar" :aria-label="t('app.loadingPage')" />
 
-    <header v-if="authState.user" class="topbar">
-      <div class="actions">
-        <router-link to="/" class="topbar-brand">{{ t("app.brand") }}</router-link>
-        <nav class="topbar-nav">
-          <router-link to="/" exact-active-class="router-link-active">{{
-            t("nav.dashboard")
-          }}</router-link>
-          <router-link to="/contents">{{ t("nav.contents") }}</router-link>
-          <router-link to="/terms">{{ t("nav.terms") }}</router-link>
-          <router-link to="/media">{{ t("nav.media") }}</router-link>
-          <router-link v-if="authState.user.role === 'admin'" to="/users">{{
-            t("nav.users")
-          }}</router-link>
-          <div v-if="moduleNavItems.length > 0" ref="modulesMenuRef" class="nav-dropdown">
-            <button
-              type="button"
-              class="nav-dropdown-trigger"
-              :class="{ 'router-link-active': isModuleRouteActive }"
-              aria-haspopup="true"
-              :aria-expanded="modulesMenuOpen"
-              @click="modulesMenuOpen = !modulesMenuOpen"
-            >
-              {{ t("nav.modules") }} ▾
-            </button>
-            <div v-if="modulesMenuOpen" class="nav-dropdown-menu" role="menu">
+    <template v-if="authState.user">
+      <header class="mobile-header">
+        <button
+          type="button"
+          class="mobile-menu-btn"
+          :aria-expanded="mobileOpen"
+          aria-controls="admin-sidebar"
+          aria-label="Toggle navigation"
+          @click="mobileOpen = !mobileOpen"
+        >
+          ☰
+        </button>
+        <router-link to="/" class="sidebar-brand">{{ t("app.brand") }}</router-link>
+      </header>
+
+      <div v-if="mobileOpen" class="sidebar-backdrop" @click="mobileOpen = false" />
+
+      <aside id="admin-sidebar" :class="['sidebar', { open: mobileOpen }]">
+        <div class="sidebar-header">
+          <router-link to="/" class="sidebar-brand">{{ t("app.brand") }}</router-link>
+          <button
+            type="button"
+            class="mobile-close-btn"
+            aria-label="Close navigation"
+            @click="mobileOpen = false"
+          >
+            ✕
+          </button>
+        </div>
+
+        <nav class="sidebar-nav" aria-label="Admin navigation">
+          <router-link to="/" class="sidebar-link" exact-active-class="router-link-active">
+            {{ t("nav.dashboard") }}
+          </router-link>
+
+          <div
+            class="sidebar-group"
+            @mouseenter="contentsHovered = true"
+            @mouseleave="contentsHovered = false"
+            @focusin="contentsHovered = true"
+            @focusout="contentsHovered = false"
+          >
+            <div class="sidebar-group-header">
+              <router-link
+                to="/contents"
+                class="sidebar-link sidebar-group-link"
+                :class="{ 'router-link-active': isContentsRoute && !activeContentType }"
+                @click="handleContentsClick"
+              >
+                {{ t("nav.contents") }}
+              </router-link>
+              <button
+                type="button"
+                class="sidebar-group-toggle"
+                :aria-expanded="showContentsSubmenu"
+                aria-label="Toggle contents submenu"
+                @click="contentsExpanded = !contentsExpanded"
+              >
+                {{ showContentsSubmenu ? "▾" : "▸" }}
+              </button>
+            </div>
+            <div v-show="showContentsSubmenu" class="sidebar-submenu">
+              <router-link
+                to="/contents"
+                class="sidebar-sublink"
+                :class="{ 'router-link-active': route.path === '/contents' && !activeContentType }"
+              >
+                All {{ t("nav.contents") }}
+              </router-link>
+              <router-link
+                v-for="ct in metaState.contentTypes"
+                :key="ct.name"
+                :to="{ path: '/contents', query: { type: ct.name } }"
+                class="sidebar-sublink"
+                :class="{ 'router-link-active': activeContentType === ct.name }"
+              >
+                {{ ct.pluralLabel || `${ct.label}s` }}
+              </router-link>
+            </div>
+          </div>
+
+          <div
+            class="sidebar-group"
+            @mouseenter="termsHovered = true"
+            @mouseleave="termsHovered = false"
+            @focusin="termsHovered = true"
+            @focusout="termsHovered = false"
+          >
+            <div class="sidebar-group-header">
+              <router-link
+                :to="{ path: '/terms', query: { taxonomy: firstTaxonomy } }"
+                class="sidebar-link sidebar-group-link"
+                :class="{ 'router-link-active': isTermsRoute }"
+                @click="handleTermsClick"
+              >
+                {{ t("nav.terms") }}
+              </router-link>
+              <button
+                type="button"
+                class="sidebar-group-toggle"
+                :aria-expanded="showTermsSubmenu"
+                aria-label="Toggle terms submenu"
+                @click="termsExpanded = !termsExpanded"
+              >
+                {{ showTermsSubmenu ? "▾" : "▸" }}
+              </button>
+            </div>
+            <div v-show="showTermsSubmenu" class="sidebar-submenu">
+              <router-link
+                v-for="tax in metaState.taxonomies"
+                :key="tax.name"
+                :to="{ path: '/terms', query: { taxonomy: tax.name } }"
+                class="sidebar-sublink"
+                :class="{ 'router-link-active': activeTaxonomy === tax.name }"
+              >
+                {{ tax.pluralLabel || `${tax.label}s` }}
+              </router-link>
+            </div>
+          </div>
+
+          <router-link to="/media" class="sidebar-link">{{ t("nav.media") }}</router-link>
+          <router-link v-if="authState.user.role === 'admin'" to="/users" class="sidebar-link">
+            {{ t("nav.users") }}
+          </router-link>
+
+          <div
+            v-if="moduleNavItems.length > 0"
+            class="sidebar-group"
+            @mouseenter="modulesHovered = true"
+            @mouseleave="modulesHovered = false"
+            @focusin="modulesHovered = true"
+            @focusout="modulesHovered = false"
+          >
+            <div class="sidebar-group-header">
+              <button
+                type="button"
+                class="sidebar-link sidebar-group-link sidebar-btn-link"
+                :class="{ 'router-link-active': isModuleRouteActive }"
+                :aria-expanded="showModulesSubmenu"
+                @click="modulesExpanded = !modulesExpanded"
+              >
+                {{ t("nav.modules") }}
+              </button>
+              <button
+                type="button"
+                class="sidebar-group-toggle"
+                :aria-expanded="showModulesSubmenu"
+                aria-label="Toggle modules submenu"
+                @click="modulesExpanded = !modulesExpanded"
+              >
+                {{ showModulesSubmenu ? "▾" : "▸" }}
+              </button>
+            </div>
+            <div v-show="showModulesSubmenu" class="sidebar-submenu">
               <router-link
                 v-for="item in moduleNavItems"
                 :key="`${item.moduleId}-${item.to}`"
                 :to="item.to"
-                class="nav-dropdown-item"
-                role="menuitem"
-                @click="modulesMenuOpen = false"
+                class="sidebar-sublink"
+                :class="{
+                  'router-link-active': route.path === item.to || route.path.startsWith(`${item.to}/`)
+                }"
               >
                 {{ item.label }}
               </router-link>
             </div>
           </div>
-          <router-link to="/settings">{{ t("nav.settings") }}</router-link>
-          <router-link to="/setup">{{ t("nav.setup") }}</router-link>
+
+          <router-link to="/settings" class="sidebar-link">{{ t("nav.settings") }}</router-link>
+          <router-link to="/setup" class="sidebar-link">{{ t("nav.setup") }}</router-link>
         </nav>
-      </div>
-      <div class="topbar-user">
-        <select
-          class="locale-switcher"
-          :value="locale"
-          :aria-label="t('app.localeSwitcher')"
-          @change="handleLocaleChange"
-        >
-          <option v-for="code in supportedLocales" :key="code" :value="code">
-            {{ localeLabels[code] }}
-          </option>
-        </select>
-        <span>{{ authState.user.email }} ({{ authState.user.role }})</span>
-        <button type="button" class="btn btn-sm" @click="handleLogout">
-          {{ t("auth.logout") }}
-        </button>
-      </div>
-    </header>
+
+        <div class="sidebar-footer">
+          <select
+            class="locale-switcher"
+            :value="locale"
+            :aria-label="t('app.localeSwitcher')"
+            @change="handleLocaleChange"
+          >
+            <option v-for="code in supportedLocales" :key="code" :value="code">
+              {{ localeLabels[code] }}
+            </option>
+          </select>
+          <div class="sidebar-user">
+            <div class="sidebar-user-email">{{ authState.user.email }}</div>
+            <div class="muted">{{ authState.user.role }}</div>
+          </div>
+          <button type="button" class="btn btn-sm sidebar-logout" @click="handleLogout">
+            {{ t("auth.logout") }}
+          </button>
+        </div>
+      </aside>
+    </template>
 
     <main :class="authState.user ? 'main-content' : ''">
       <div v-if="!authState.initialized" class="boot-loading">{{ t("app.loading") }}</div>
@@ -122,53 +281,6 @@ async function handleLogout() {
 </template>
 
 <style scoped>
-.nav-dropdown {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.nav-dropdown-trigger {
-  background: transparent;
-  border: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-  padding: 0.35rem 0.5rem;
-  border-radius: 4px;
-}
-
-.nav-dropdown-trigger:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
-.nav-dropdown-menu {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  min-width: 180px;
-  margin-top: 0.25rem;
-  padding: 0.25rem 0;
-  background: #1e293b;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-}
-
-.nav-dropdown-item {
-  padding: 0.45rem 0.85rem;
-  white-space: nowrap;
-  text-decoration: none;
-  color: inherit;
-}
-
-.nav-dropdown-item:hover {
-  background: rgba(255, 255, 255, 0.08);
-}
-
 .nav-progress-bar {
   position: fixed;
   top: 0;

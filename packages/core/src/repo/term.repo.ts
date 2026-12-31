@@ -12,7 +12,9 @@ import {
   TERM_BEFORE_SAVE_FILTER,
   TERM_CREATED_EVENT,
   TERM_DELETED_EVENT,
+  TERM_TAXONOMIES_FILTER,
   TERM_UPDATED_EVENT,
+  type MetadataOption,
   type TermSavePayload
 } from "../hooks/index.js";
 import { DEFAULT_TERM_TAXONOMIES } from "../hooks/filter/term-filter.hook.ts";
@@ -93,10 +95,25 @@ export class TermService extends BaseRepository<TermDto> {
   constructor(
     @Inject(NEWSDIFY_DB) db: NewsdifyDatabase,
     @Inject(TermEventHook) private readonly termEventHook?: TermEventHook,
-    @Inject(TermFilterHook) private readonly termFilterHook?: TermFilterHook
+    @Inject(TermFilterHook) private readonly termFilterHook?: TermFilterHook,
+    deps?: Pick<TermServiceDeps, "applyFilters" | "emitEvent">
   ) {
     super();
     this.db = db;
+    this.applyFilters = deps?.applyFilters;
+    this.emitEvent = deps?.emitEvent;
+  }
+
+  private async getValidTaxonomies(): Promise<MetadataOption[]> {
+    if (this.applyFilters) {
+      return this.applyFilters<MetadataOption[]>(
+        TERM_TAXONOMIES_FILTER,
+        [...DEFAULT_TERM_TAXONOMIES]
+      );
+    }
+    return this.termFilterHook
+      ? this.termFilterHook.getTaxonomies()
+      : [...DEFAULT_TERM_TAXONOMIES];
   }
 
   override getById(id: string): Promise<TermDto | null> {
@@ -178,9 +195,7 @@ export class TermService extends BaseRepository<TermDto> {
     const conditions = [];
 
     if (query.taxonomy) {
-      const validTaxonomies = this.termFilterHook
-        ? await this.termFilterHook.getTaxonomies()
-        : [...DEFAULT_TERM_TAXONOMIES];
+      const validTaxonomies = await this.getValidTaxonomies();
       if (!validTaxonomies.some((t) => t.name === query.taxonomy)) {
         throw new TermServiceError(400, "INVALID_TAXONOMY", `Unknown taxonomy: ${query.taxonomy}`);
       }
@@ -230,9 +245,7 @@ export class TermService extends BaseRepository<TermDto> {
 
   async createTerm(input: CreateTermInput, actorId: string): Promise<TermDto> {
     const taxonomy = input.taxonomy?.trim();
-    const validTaxonomies = this.termFilterHook
-      ? await this.termFilterHook.getTaxonomies()
-      : [...DEFAULT_TERM_TAXONOMIES];
+    const validTaxonomies = await this.getValidTaxonomies();
     if (!taxonomy || !validTaxonomies.some((t) => t.name === taxonomy)) {
       throw new TermServiceError(400, "INVALID_TAXONOMY", `Unknown taxonomy: ${input.taxonomy}`);
     }

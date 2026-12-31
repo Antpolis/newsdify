@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { canEditContent } from "../auth";
+import { metaState } from "../meta";
 
 interface ContentListItem {
   id: string;
@@ -13,12 +15,24 @@ interface ContentListItem {
   updatedAt: string;
 }
 
+const route = useRoute();
+const router = useRouter();
 const contents = ref<ContentListItem[]>([]);
-const typeFilter = ref("");
-const statusFilter = ref("");
-const query = ref("");
+const typeFilter = ref(typeof route.query.type === "string" ? route.query.type : "");
+const statusFilter = ref(typeof route.query.status === "string" ? route.query.status : "");
+const query = ref(typeof route.query.q === "string" ? route.query.q : "");
 const loading = ref(false);
 const error = ref("");
+
+const newContentTo = computed(() =>
+  typeFilter.value ? { path: "/contents/new", query: { type: typeFilter.value } } : "/contents/new"
+);
+
+const pageTitle = computed(() => {
+  if (!typeFilter.value) return "Contents";
+  const match = metaState.contentTypes.find((ct) => ct.name === typeFilter.value);
+  return match ? (match.pluralLabel ?? `${match.label}s`) : "Contents";
+});
 
 async function loadContents() {
   loading.value = true;
@@ -40,6 +54,26 @@ async function loadContents() {
   }
 }
 
+function syncRouteAndLoad() {
+  const nextQuery: Record<string, string> = {};
+  if (typeFilter.value) nextQuery.type = typeFilter.value;
+  if (statusFilter.value) nextQuery.status = statusFilter.value;
+  if (query.value.trim()) nextQuery.q = query.value.trim();
+  router.replace({ path: "/contents", query: nextQuery });
+  loadContents();
+}
+
+watch(
+  () => route.query.type,
+  (nextType) => {
+    const normalized = typeof nextType === "string" ? nextType : "";
+    if (normalized !== typeFilter.value) {
+      typeFilter.value = normalized;
+      loadContents();
+    }
+  }
+);
+
 async function removeContent(item: ContentListItem) {
   if (!window.confirm(`Delete "${item.title}"?`)) return;
   error.value = "";
@@ -57,22 +91,24 @@ onMounted(loadContents);
 <template>
   <div>
     <div class="page-header">
-      <h1>Contents</h1>
-      <router-link to="/contents/new" class="btn btn-primary">New Content</router-link>
+      <h1>{{ pageTitle }}</h1>
+      <router-link :to="newContentTo" class="btn btn-primary">New Content</router-link>
     </div>
 
     <div class="card">
-      <form class="toolbar" @submit.prevent="loadContents">
-        <select v-model="typeFilter" @change="loadContents">
+      <form class="toolbar" @submit.prevent="syncRouteAndLoad">
+        <select v-model="typeFilter" @change="syncRouteAndLoad">
           <option value="">All types</option>
-          <option value="article">Article</option>
-          <option value="page">Page</option>
+          <option v-for="ct in metaState.contentTypes" :key="ct.name" :value="ct.name">
+            {{ ct.label }}
+          </option>
         </select>
 
-        <select v-model="statusFilter" @change="loadContents">
+        <select v-model="statusFilter" @change="syncRouteAndLoad">
           <option value="">All statuses</option>
-          <option value="draft">Draft</option>
-          <option value="published">Published</option>
+          <option v-for="st in metaState.contentStatuses" :key="st.name" :value="st.name">
+            {{ st.label }}
+          </option>
         </select>
 
         <input v-model="query" type="search" placeholder="Search..." />

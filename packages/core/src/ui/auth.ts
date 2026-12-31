@@ -1,5 +1,6 @@
 import { reactive } from "vue";
 import { apiFetch, ApiError } from "./api";
+import { clearMeta, loadMeta } from "./meta";
 import { clearModules, loadModules } from "./modules/store";
 
 export interface AdminUser {
@@ -25,21 +26,22 @@ export async function loadSession(): Promise<AdminUser | null> {
     authState.user = data.user;
     authState.permissions = data.permissions ?? [];
     authState.initialized = true;
-    if (isAdminOrEditor()) {
-      await loadModules();
-    } else {
-      clearModules();
-    }
+    await Promise.all([
+      loadMeta(),
+      isAdminOrEditor() ? loadModules() : Promise.resolve(clearModules())
+    ]);
     return data.user;
   } catch (err) {
     if (err instanceof ApiError && err.status === 401) {
       authState.user = null;
       authState.permissions = [];
+      clearMeta();
       authState.initialized = true;
       return null;
     }
     authState.user = null;
     authState.permissions = [];
+    clearMeta();
     clearModules();
     authState.initialized = true;
     return null;
@@ -62,6 +64,7 @@ export async function logout(): Promise<void> {
   } finally {
     authState.user = null;
     authState.permissions = [];
+    clearMeta();
     clearModules();
   }
 }
