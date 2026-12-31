@@ -189,19 +189,22 @@ function serializeContent(
 @Service()
 export class ContentService extends BaseRepository<ContentDto> {
   private readonly db: NewsdifyDatabase;
-  private readonly applyFilters?: <T>(hook: string, value: T) => Promise<T>;
-  private readonly emitEvent?: (hook: string, payload: unknown) => Promise<void>;
+  private applyFilters?: <T>(hook: string, value: T) => Promise<T>;
+  private emitEvent?: (hook: string, payload: unknown) => Promise<void>;
 
   constructor(
     @Inject(NEWSDIFY_DB) db: NewsdifyDatabase,
     @Inject(ContentEventHook) private readonly contentEventHook?: ContentEventHook,
-    @Inject(ContentFilterHook) private readonly contentFilterHook?: ContentFilterHook,
-    deps?: Pick<ContentServiceDeps, "applyFilters" | "emitEvent">
+    @Inject(ContentFilterHook) private readonly contentFilterHook?: ContentFilterHook
   ) {
     super();
     this.db = db;
+  }
+
+  public setHooks(deps?: Pick<ContentServiceDeps, "applyFilters" | "emitEvent">): this {
     this.applyFilters = deps?.applyFilters;
     this.emitEvent = deps?.emitEvent;
+    return this;
   }
 
   private async getValidTypes(): Promise<MetadataOption[]> {

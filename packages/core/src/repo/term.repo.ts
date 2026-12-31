@@ -96,19 +96,22 @@ function getPgErrorCode(error: unknown): string | undefined {
 @Service()
 export class TermService extends BaseRepository<TermDto> {
   private readonly db: NewsdifyDatabase;
-  private readonly applyFilters?: <T>(hook: string, value: T) => Promise<T>;
-  private readonly emitEvent?: (hook: string, payload: unknown) => Promise<void>;
+  private applyFilters?: <T>(hook: string, value: T) => Promise<T>;
+  private emitEvent?: (hook: string, payload: unknown) => Promise<void>;
 
   constructor(
     @Inject(NEWSDIFY_DB) db: NewsdifyDatabase,
     @Inject(TermEventHook) private readonly termEventHook?: TermEventHook,
-    @Inject(TermFilterHook) private readonly termFilterHook?: TermFilterHook,
-    deps?: Pick<TermServiceDeps, "applyFilters" | "emitEvent">
+    @Inject(TermFilterHook) private readonly termFilterHook?: TermFilterHook
   ) {
     super();
     this.db = db;
+  }
+
+  public setHooks(deps?: Pick<TermServiceDeps, "applyFilters" | "emitEvent">): this {
     this.applyFilters = deps?.applyFilters;
     this.emitEvent = deps?.emitEvent;
+    return this;
   }
 
   private async getValidTaxonomies(): Promise<MetadataOption[]> {
