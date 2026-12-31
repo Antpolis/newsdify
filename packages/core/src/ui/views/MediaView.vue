@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { isAdminOrEditor } from "../auth";
+import AsyncEntityPicker, { type EntityPickerItem } from "../components/AsyncEntityPicker.vue";
 import PaginationBar from "../components/PaginationBar.vue";
 
 interface MediaTermSummary {
@@ -60,7 +61,6 @@ function formatDate(value?: string): string {
 const route = useRoute();
 const router = useRouter();
 const items = ref<MediaItem[]>([]);
-const allTerms = ref<TermItem[]>([]);
 const query = ref(typeof route.query.q === "string" ? route.query.q : "");
 const pagination = ref<PaginationMeta>({
   page: parsePositiveInt(route.query.page, 1),
@@ -81,6 +81,35 @@ const altDrafts = ref<Record<string, string>>({});
 const termDrafts = ref<Record<string, string[]>>({});
 
 const canMutate = computed(() => isAdminOrEditor());
+
+function toTermPickerItems(terms?: MediaTermSummary[]): EntityPickerItem[] {
+  return (terms ?? []).map((t) => ({
+    id: t.id,
+    label: t.name,
+    sublabel: t.taxonomy
+  }));
+}
+
+async function fetchTerms(q: string): Promise<EntityPickerItem[]> {
+  const params = new URLSearchParams();
+  params.set("perPage", "20");
+  if (q) params.set("q", q);
+  const res = await apiFetch<{ items: TermItem[] }>(`/api/admin/terms?${params.toString()}`);
+  return (res.items ?? []).map((t) => ({
+    id: t.id,
+    label: t.name,
+    sublabel: t.taxonomy
+  }));
+}
+
+async function hydrateTerm(id: string): Promise<EntityPickerItem | null> {
+  try {
+    const t = await apiFetch<TermItem>(`/api/admin/terms/${id}`);
+    return { id: t.id, label: t.name, sublabel: t.taxonomy };
+  } catch {
+    return null;
+  }
+}
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -110,17 +139,13 @@ async function loadData() {
     params.set("page", String(pagination.value.page));
     params.set("perPage", String(pagination.value.perPage));
 
-    const [mediaData, termsData] = await Promise.all([
-      apiFetch<{ items: MediaItem[]; pagination: PaginationMeta }>(
-        `/api/admin/media?${params.toString()}`
-      ),
-      apiFetch<{ items: TermItem[] }>("/api/admin/terms")
-    ]);
+    const mediaData = await apiFetch<{ items: MediaItem[]; pagination: PaginationMeta }>(
+      `/api/admin/media?${params.toString()}`
+    );
     items.value = mediaData.items ?? [];
     if (mediaData.pagination) {
       pagination.value = mediaData.pagination;
     }
-    allTerms.value = termsData.items ?? [];
     for (const item of items.value) {
       altDrafts.value[item.id] = item.alt ?? "";
       termDrafts.value[item.id] = [...(item.termIds ?? [])];
@@ -238,15 +263,6 @@ async function saveTerms(id: string) {
   }
 }
 
-function toggleDraftTerm(mediaId: string, termId: string) {
-  const list = termDrafts.value[mediaId] ?? [];
-  if (list.includes(termId)) {
-    termDrafts.value[mediaId] = list.filter((id) => id !== termId);
-  } else {
-    termDrafts.value[mediaId] = [...list, termId];
-  }
-}
-
 async function removeMedia(item: MediaItem) {
   if (!canMutate.value) return;
   if (!window.confirm(`Delete media "${item.alt || item.path}"?`)) return;
@@ -296,14 +312,17 @@ onMounted(loadData);
           </div>
         </div>
 
-        <div v-if="allTerms.length > 0" class="form-group">
-          <label>Attach Terms (optional)</label>
-          <div class="checkbox-list">
-            <label v-for="t in allTerms" :key="t.id" class="checkbox-item">
-              <input v-model="uploadTermIds" type="checkbox" :value="t.id" />
-              <span>{{ t.name }} ({{ t.taxonomy }})</span>
-            </label>
-          </div>
+        <div class="form-group">
+          <label for="m-upload-terms">Attach Terms (optional)</label>
+          <AsyncEntityPicker
+            v-model:model-values="uploadTermIds"
+            input-id="m-upload-terms"
+            multiple
+            :fetch-items="fetchTerms"
+            :hydrate-item="hydrateTerm"
+            placeholder="Search terms to attach..."
+            aria-label="Attach Terms"
+          />
         </div>
 
         <button type="submit" class="btn btn-primary" :disabled="uploading || !selectedFile">
@@ -351,28 +370,22 @@ onMounted(loadData);
             <input v-model="altDrafts[item.id]" type="text" :disabled="!canMutate" />
           </div>
 
-          <div v-if="canMutate && allTerms.length > 0" class="form-group">
+          <div v-if="canMutate" class="form-group">
             <label>Terms</label>
-            <div class="checkbox-list">
-              <label v-for="t in allTerms" :key="t.id" class="checkbox-item">
-                <input
-                  type="checkbox"
-                  :checked="(termDrafts[item.id] ?? []).includes(t.id)"
-                  @change="toggleDraftTerm(item.id, t.id)"
-                />
-                <span>{{ t.name }}</span>
-              </label>
-            </div>
+            <AsyncEntityPicker
+              v-model:model-values="termDrafts[item.id]"
+              multiple
+              :fetch-items="fetchTerms"
+              :hydrate-item="hydrateTerm"
+              :initial-items="toTermPickerItems(item.terms)"
+              placeholder="Search terms..."
+              aria-label="Media terms"
+            />
           </div>
 
           <div v-if="canMutate" class="actions">
             <button type="button" class="btn btn-sm" @click="saveAlt(item.id)">Save Alt</button>
-            <button
-              v-if="allTerms.length > 0"
-              type="button"
-              class="btn btn-sm"
-              @click="saveTerms(item.id)"
-            >
+            <button type="button" class="btn btn-sm" @click="saveTerms(item.id)">
               Save Terms
             </button>
             <button type="button" class="btn btn-sm btn-danger" @click="removeMedia(item)">
