@@ -4,6 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { authState, canEditContent } from "../auth";
 import RichTextEditor from "../components/RichTextEditor.vue";
+import { metaState } from "../meta";
 import { getEnabledContentEditorPanels } from "../modules";
 
 interface UserItem {
@@ -77,7 +78,13 @@ const router = useRouter();
 const isNew = computed(() => !route.params.id);
 const contentId = computed(() => (route.params.id ? String(route.params.id) : ""));
 
-const type = ref("article");
+const defaultType = computed(() => metaState.contentTypes[0]?.name ?? "article");
+const initialType =
+  typeof route.query.type === "string" &&
+  metaState.contentTypes.some((ct) => ct.name === route.query.type)
+    ? route.query.type
+    : defaultType.value;
+const type = ref(initialType);
 const title = ref("");
 const slug = ref("");
 const excerpt = ref("");
@@ -306,15 +313,17 @@ onMounted(async () => {
         <div class="form-group">
           <label for="c-type">Type</label>
           <select id="c-type" v-model="type" :disabled="readOnly">
-            <option value="article">Article</option>
-            <option value="page">Page</option>
+            <option v-for="ct in metaState.contentTypes" :key="ct.name" :value="ct.name">
+              {{ ct.label }}
+            </option>
           </select>
         </div>
         <div class="form-group">
           <label for="c-status">Status</label>
           <select id="c-status" v-model="status" :disabled="readOnly">
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
+            <option v-for="st in metaState.contentStatuses" :key="st.name" :value="st.name">
+              {{ st.label }}
+            </option>
           </select>
         </div>
       </div>

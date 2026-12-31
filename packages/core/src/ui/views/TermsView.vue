@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { isAdminOrEditor } from "../auth";
+import { metaState } from "../meta";
 import { getEnabledTermEditorPanels } from "../modules";
 
 interface TermItem {
   id: string;
-  taxonomy: "category" | "tag";
+  taxonomy: string;
   name: string;
   slug: string;
   description: string | null;
@@ -20,7 +22,17 @@ interface MediaItem {
   alt: string;
 }
 
-const activeTaxonomy = ref<"category" | "tag">("category");
+const route = useRoute();
+const router = useRouter();
+const defaultTaxonomy = computed(() => metaState.taxonomies[0]?.name ?? "category");
+const activeTaxonomy = ref(
+  typeof route.query.taxonomy === "string" && route.query.taxonomy
+    ? route.query.taxonomy
+    : defaultTaxonomy.value
+);
+const activeTaxonomyMeta = computed(() =>
+  metaState.taxonomies.find((t) => t.name === activeTaxonomy.value)
+);
 const terms = ref<TermItem[]>([]);
 const allMedia = ref<MediaItem[]>([]);
 const loading = ref(false);
@@ -121,11 +133,26 @@ async function deleteTerm(term: TermItem) {
   }
 }
 
-function switchTaxonomy(tax: "category" | "tag") {
+function switchTaxonomy(tax: string) {
+  if (tax === activeTaxonomy.value) return;
   activeTaxonomy.value = tax;
   resetForm();
+  router.replace({ path: "/terms", query: { taxonomy: tax } });
   loadData();
 }
+
+watch(
+  () => route.query.taxonomy,
+  (nextTax) => {
+    const normalized =
+      typeof nextTax === "string" && nextTax ? nextTax : defaultTaxonomy.value;
+    if (normalized !== activeTaxonomy.value) {
+      activeTaxonomy.value = normalized;
+      resetForm();
+      loadData();
+    }
+  }
+);
 
 onMounted(loadData);
 </script>
@@ -138,18 +165,13 @@ onMounted(loadData);
 
     <div class="tabs">
       <button
+        v-for="tax in metaState.taxonomies"
+        :key="tax.name"
         type="button"
-        :class="['btn', activeTaxonomy === 'category' ? 'btn-primary' : '']"
-        @click="switchTaxonomy('category')"
+        :class="['btn', activeTaxonomy === tax.name ? 'btn-primary' : '']"
+        @click="switchTaxonomy(tax.name)"
       >
-        Categories
-      </button>
-      <button
-        type="button"
-        :class="['btn', activeTaxonomy === 'tag' ? 'btn-primary' : '']"
-        @click="switchTaxonomy('tag')"
-      >
-        Tags
+        {{ tax.pluralLabel || `${tax.label}s` }}
       </button>
     </div>
 
@@ -161,7 +183,7 @@ onMounted(loadData);
 
     <section v-if="canMutate" class="card">
       <h2 style="margin-top: 0; font-size: 1.1rem;">
-        {{ editingId ? "Edit Term" : `New ${activeTaxonomy === "category" ? "Category" : "Tag"}` }}
+        {{ editingId ? "Edit Term" : `New ${activeTaxonomyMeta?.label || activeTaxonomy}` }}
       </h2>
       <form @submit.prevent="saveTerm">
         <div class="form-row">

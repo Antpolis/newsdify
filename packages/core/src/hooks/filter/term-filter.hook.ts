@@ -13,8 +13,8 @@ export interface TermSavePayload {
 import type { MetadataOption } from "./content-filter.hook.ts";
 
 export const DEFAULT_TERM_TAXONOMIES: readonly MetadataOption[] = [
-  { name: "category", label: "Category" },
-  { name: "tag", label: "Tag" }
+  { name: "category", label: "Category", pluralLabel: "Categories" },
+  { name: "tag", label: "Tag", pluralLabel: "Tags" }
 ];
 
 export const TERM_TAXONOMIES_FILTER = "term.taxonomies" as const;

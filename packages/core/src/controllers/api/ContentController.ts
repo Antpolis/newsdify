@@ -30,7 +30,10 @@ export class ContentController {
   }
 
   private createService(db: NewsdifyDatabase): ContentService {
-    return new ContentService(db);
+    return new ContentService(db, undefined, undefined, {
+      applyFilters: this.deps.applyFilters,
+      emitEvent: this.deps.emitEvent
+    });
   }
 
   private handleError(error: unknown, res: Response): void {
