@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { isAdminOrEditor } from "../auth";
+import PaginationBar from "../components/PaginationBar.vue";
 import { metaState } from "../meta";
 import { getEnabledTermEditorPanels } from "../modules";
 
@@ -14,12 +15,38 @@ interface TermItem {
   description: string | null;
   parentId: string | null;
   coverMediaId: string | null;
+  updatedAt?: string;
 }
 
 interface MediaItem {
   id: string;
   path: string;
   alt: string;
+}
+
+interface PaginationMeta {
+  page: number;
+  perPage: number;
+  total: number;
+  totalPages: number;
+}
+
+const VALID_PER_PAGE = [25, 50, 100];
+
+function parsePositiveInt(value: unknown, fallback: number): number {
+  const num = typeof value === "string" ? Number(value) : NaN;
+  return Number.isInteger(num) && num > 0 ? num : fallback;
+}
+
+function parsePerPage(value: unknown): number {
+  const parsed = parsePositiveInt(value, 25);
+  return VALID_PER_PAGE.includes(parsed) ? parsed : 25;
+}
+
+function formatDate(value?: string): string {
+  if (!value) return "-";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
 }
 
 const route = useRoute();
@@ -33,11 +60,19 @@ const activeTaxonomy = ref(
 const activeTaxonomyMeta = computed(() =>
   metaState.taxonomies.find((t) => t.name === activeTaxonomy.value)
 );
+const query = ref(typeof route.query.q === "string" ? route.query.q : "");
+const pagination = ref<PaginationMeta>({
+  page: parsePositiveInt(route.query.page, 1),
+  perPage: parsePerPage(route.query.perPage),
+  total: 0,
+  totalPages: 1
+});
 const terms = ref<TermItem[]>([]);
 const allMedia = ref<MediaItem[]>([]);
 const loading = ref(false);
 const error = ref("");
 const success = ref("");
+const syncingRoute = ref(false);
 
 const editingId = ref<string | null>(null);
 const name = ref("");
@@ -49,21 +84,65 @@ const coverMediaId = ref("");
 const canMutate = computed(() => isAdminOrEditor());
 const termEditorPanels = computed(() => getEnabledTermEditorPanels());
 
+function buildRouteQuery(): Record<string, string> {
+  const nextQuery: Record<string, string> = {
+    taxonomy: activeTaxonomy.value,
+    page: String(pagination.value.page),
+    perPage: String(pagination.value.perPage)
+  };
+  if (query.value.trim()) nextQuery.q = query.value.trim();
+  return nextQuery;
+}
+
 async function loadData() {
   loading.value = true;
   error.value = "";
   try {
+    const params = new URLSearchParams();
+    params.set("taxonomy", activeTaxonomy.value);
+    if (query.value.trim()) params.set("q", query.value.trim());
+    params.set("page", String(pagination.value.page));
+    params.set("perPage", String(pagination.value.perPage));
+
     const [termsData, mediaData] = await Promise.all([
-      apiFetch<{ terms: TermItem[] }>(`/api/admin/terms?taxonomy=${activeTaxonomy.value}`),
+      apiFetch<{ items: TermItem[]; pagination: PaginationMeta }>(
+        `/api/admin/terms?${params.toString()}`
+      ),
       apiFetch<{ items: MediaItem[] }>("/api/admin/media")
     ]);
-    terms.value = termsData.terms ?? [];
+    terms.value = termsData.items ?? [];
+    if (termsData.pagination) {
+      pagination.value = termsData.pagination;
+    }
     allMedia.value = mediaData.items ?? [];
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to load terms";
   } finally {
     loading.value = false;
   }
+}
+
+async function syncRouteAndLoad(resetPage = false) {
+  if (resetPage) {
+    pagination.value.page = 1;
+  }
+  syncingRoute.value = true;
+  try {
+    await router.replace({ path: "/terms", query: buildRouteQuery() });
+  } finally {
+    syncingRoute.value = false;
+  }
+  await loadData();
+}
+
+function onPageChange(nextPage: number) {
+  pagination.value.page = nextPage;
+  syncRouteAndLoad(false);
+}
+
+function onPerPageChange(nextPerPage: number) {
+  pagination.value.perPage = nextPerPage;
+  syncRouteAndLoad(true);
 }
 
 function resetForm() {
@@ -127,7 +206,12 @@ async function deleteTerm(term: TermItem) {
     await apiFetch(`/api/admin/terms/${term.id}`, { method: "DELETE" });
     if (editingId.value === term.id) resetForm();
     success.value = "Term deleted.";
-    await loadData();
+    if (terms.value.length === 1 && pagination.value.page > 1) {
+      pagination.value.page -= 1;
+      await syncRouteAndLoad(false);
+    } else {
+      await loadData();
+    }
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to delete term";
   }
@@ -137,18 +221,32 @@ function switchTaxonomy(tax: string) {
   if (tax === activeTaxonomy.value) return;
   activeTaxonomy.value = tax;
   resetForm();
-  router.replace({ path: "/terms", query: { taxonomy: tax } });
-  loadData();
+  syncRouteAndLoad(true);
 }
 
 watch(
-  () => route.query.taxonomy,
-  (nextTax) => {
-    const normalized =
-      typeof nextTax === "string" && nextTax ? nextTax : defaultTaxonomy.value;
-    if (normalized !== activeTaxonomy.value) {
-      activeTaxonomy.value = normalized;
-      resetForm();
+  () => route.query,
+  (nextQuery) => {
+    if (syncingRoute.value) return;
+    const nextTax =
+      typeof nextQuery.taxonomy === "string" && nextQuery.taxonomy
+        ? nextQuery.taxonomy
+        : defaultTaxonomy.value;
+    const nextQ = typeof nextQuery.q === "string" ? nextQuery.q : "";
+    const nextPage = parsePositiveInt(nextQuery.page, 1);
+    const nextPerPage = parsePerPage(nextQuery.perPage);
+
+    const taxChanged = nextTax !== activeTaxonomy.value;
+    const filterChanged = taxChanged || nextQ !== query.value;
+    const pageChanged =
+      nextPage !== pagination.value.page || nextPerPage !== pagination.value.perPage;
+
+    if (filterChanged || pageChanged) {
+      activeTaxonomy.value = nextTax;
+      query.value = nextQ;
+      pagination.value.page = filterChanged && nextQuery.page === undefined ? 1 : nextPage;
+      pagination.value.perPage = nextPerPage;
+      if (taxChanged) resetForm();
       loadData();
     }
   }
@@ -253,6 +351,11 @@ onMounted(loadData);
     </section>
 
     <section class="card">
+      <form class="toolbar" @submit.prevent="syncRouteAndLoad(true)">
+        <input v-model="query" type="search" placeholder="Search terms..." aria-label="Search terms" />
+        <button type="submit" class="btn">Search</button>
+      </form>
+
       <div v-if="loading" class="muted">Loading terms...</div>
       <div v-else-if="terms.length === 0" class="muted">No terms found.</div>
       <div v-else class="table-wrap">
@@ -262,6 +365,7 @@ onMounted(loadData);
               <th>Name</th>
               <th>Slug</th>
               <th>Description</th>
+              <th>Updated</th>
               <th v-if="canMutate">Actions</th>
             </tr>
           </thead>
@@ -270,6 +374,7 @@ onMounted(loadData);
               <td>{{ term.name }}</td>
               <td class="muted">{{ term.slug }}</td>
               <td class="muted">{{ term.description || "-" }}</td>
+              <td class="muted">{{ formatDate(term.updatedAt) }}</td>
               <td v-if="canMutate">
                 <div class="actions">
                   <button type="button" class="btn btn-sm" @click="editTerm(term)">Edit</button>
@@ -282,6 +387,16 @@ onMounted(loadData);
           </tbody>
         </table>
       </div>
+
+      <PaginationBar
+        :page="pagination.page"
+        :per-page="pagination.perPage"
+        :total="pagination.total"
+        :total-pages="pagination.totalPages"
+        :loading="loading"
+        @update:page="onPageChange"
+        @update:per-page="onPerPageChange"
+      />
     </section>
   </div>
 </template>
