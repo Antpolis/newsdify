@@ -115,8 +115,8 @@ test("migrateContents forwards authorId, publishedAt, media, terms, and is idemp
         status: "publish",
         link: "https://relak.la/hello-world/",
         date_gmt: "2024-06-15T10:20:30",
-        title: { rendered: "Hello World" },
-        excerpt: { rendered: "Short intro" },
+        title: { rendered: "Hello World &#8217;Test&#8217; &amp; More" },
+        excerpt: { rendered: "<p>Short &amp; <strong>sweet</strong> intro&#8230;</p>" },
         content: {
           rendered:
             '<p><img src="https://relak.la/inline.jpg" srcset="https://relak.la/inline-sm.jpg 300w"></p>' +
@@ -136,6 +136,7 @@ test("migrateContents forwards authorId, publishedAt, media, terms, and is idemp
     ];
     const contents: NewsdifyContentItem[] = [];
     const createdPayloads: Record<string, unknown>[] = [];
+    const updatedPayloads: Array<{ apiPath: string; payload: Record<string, unknown> }> = [];
     let mediaSeq = 1;
 
     const wp = {
@@ -172,6 +173,11 @@ test("migrateContents forwards authorId, publishedAt, media, terms, and is idemp
         contents.push(created);
         return { status: 201, data: created as T };
       },
+      async patch<T>(apiPath: string, body?: unknown) {
+        const payload = body as Record<string, unknown>;
+        updatedPayloads.push({ apiPath, payload });
+        return { status: 200, data: { id: "c-1", type: String(payload.type), slug: String(payload.slug) } as T };
+      },
     };
 
     const options = {
@@ -191,27 +197,44 @@ test("migrateContents forwards authorId, publishedAt, media, terms, and is idemp
     const payload = createdPayloads[0];
     assert.equal(payload.type, "article");
     assert.equal(payload.slug, "hello-world");
+    assert.equal(payload.title, "Hello World ’Test’ & More");
+    assert.equal(payload.excerpt, "Short & sweet intro…");
+    assert.equal(payload.bodyFormat, "html");
     assert.equal(payload.status, "published");
     assert.equal(payload.authorId, "u-7");
     assert.equal(payload.publishedAt, "2024-06-15T10:20:30Z");
     assert.equal(payload.coverMediaId, "m-1");
-    assert.deepEqual(payload.termIds, ["t-cat-11", "t-tag-21"]);
-    assert.deepEqual(payload.mediaIds, ["m-1", "m-2"]);
-    assert.ok(String(payload.content).includes('src="/uploads/inline.jpg"'));
-    assert.ok(String(payload.content).includes('src="https://thirdparty.example/403.jpg"'));
-    assert.ok(!String(payload.content).includes("srcset="));
-    assert.ok(String(payload.content).includes('<a href="https://player.example/v/1">Embedded content</a>'));
+    assert.deepEqual(payload.terms, [{ termId: "t-cat-11" }, { termId: "t-tag-21" }]);
+    assert.deepEqual(payload.media, [
+      { mediaId: "m-1", role: "cover", position: 0 },
+      { mediaId: "m-2", role: "inline", position: 1 },
+    ]);
+    assert.ok(String(payload.bodyText).includes('src="/uploads/inline.jpg"'));
+    assert.ok(String(payload.bodyText).includes('src="https://thirdparty.example/403.jpg"'));
+    assert.ok(!String(payload.bodyText).includes("srcset="));
+    assert.ok(String(payload.bodyText).includes('<a href="https://player.example/v/1">Embedded content</a>'));
 
     // Re-running must reuse existing content without creating duplicates.
     const second = await migrateContents(wp, newsdify, options);
     assert.equal(second.created, 0);
+    assert.equal(second.updated, 0);
     assert.equal(second.reused, 1);
     assert.equal(createdPayloads.length, 1);
+    assert.equal(updatedPayloads.length, 0);
+
+    // Re-running with updateExisting must PATCH the existing content.
+    const third = await migrateContents(wp, newsdify, { ...options, updateExisting: true });
+    assert.equal(third.created, 0);
+    assert.equal(third.updated, 1);
+    assert.equal(third.reused, 0);
+    assert.equal(updatedPayloads.length, 1);
+    assert.equal(updatedPayloads[0].apiPath, "/api/admin/contents/c-1");
+    assert.equal(updatedPayloads[0].payload.bodyFormat, "html");
     assert.equal(extractSlugFromUrl("https://relak.la/hello-world/"), "hello-world");
 
     const manifestEntries = readManifest(manifestPath);
     const contentActions = manifestEntries.filter((e) => e.entityType === "content").map((e) => e.action);
-    assert.deepEqual(contentActions, ["created", "reused"]);
+    assert.deepEqual(contentActions, ["created", "reused", "updated"]);
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
