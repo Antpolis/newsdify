@@ -836,22 +836,26 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         return (row as unknown as ContentDto) ?? null;
       },
       findRedirect: async (fromPath) => (db ? findRedirect(db.db, fromPath) : null),
-      findContentByTypeAndSlug: async (type, slug) =>
-        db ? findContentByTypeAndSlug(db.db, type, slug) : null,
+      findContentByTypeAndSlug: async (type, slug, locale) =>
+        db ? findContentByTypeAndSlug(db.db, type, slug, locale) : null,
       listPublishedContent: async (params) =>
         db ? listPublishedArticles(db.db, params) : { items: [], total: 0 },
-      findTermByTaxonomyAndSlug: async (taxonomy, slug) =>
-        db ? findTermByTaxonomyAndSlug(db.db, taxonomy, slug) : null,
+      findTermByTaxonomyAndSlug: async (taxonomy, slug, locale) =>
+        db ? findTermByTaxonomyAndSlug(db.db, taxonomy, slug, locale) : null,
       listPublishedContentByTerm: async (params) =>
         db ? listPublishedArticlesByTerm(db.db, params) : { items: [], total: 0 },
-      searchPublishedContent: async ({ query, page, perPage }) => {
+      searchPublishedContent: async ({ query, page, perPage, locale }) => {
         if (!db || !query.trim()) return { items: [], total: 0 };
         const offset = (page - 1) * perPage;
-        const whereClause = and(
+        const conditions = [
           eq(contents.status, "published"),
           eq(contents.type, "article"),
           sql`${contents.searchVector} @@ plainto_tsquery('simple', ${query})`
-        );
+        ];
+        if (locale) {
+          conditions.push(eq(contents.locale, locale));
+        }
+        const whereClause = and(...conditions);
         const items = await db.db
           .select()
           .from(contents)
@@ -865,7 +869,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
           .where(whereClause);
         return { items: items as unknown as ContentDto[], total: countRow?.count ?? 0 };
       },
-      listCategories: async () => (db ? listCategories(db.db) : [])
+      listCategories: async (locale) => (db ? listCategories(db.db, locale) : [])
     });
 
     const redirectMiddleware = createRedirectMiddleware();

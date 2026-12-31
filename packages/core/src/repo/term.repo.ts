@@ -34,11 +34,15 @@ export type { TermDto };
 
 export interface ListTermsQuery {
   taxonomy?: string;
+  locale?: string;
+  translationGroupId?: string;
   q?: string;
 }
 
 export interface CreateTermInput {
   taxonomy: string;
+  locale?: string;
+  translationGroupId?: string | null;
   name: string;
   slug?: string;
   description?: string | null;
@@ -47,6 +51,8 @@ export interface CreateTermInput {
 }
 
 export interface UpdateTermInput {
+  locale?: string;
+  translationGroupId?: string | null;
   name?: string;
   slug?: string;
   description?: string | null;
@@ -180,6 +186,12 @@ export class TermService extends BaseRepository<TermDto> {
       }
       conditions.push(eq(terms.taxonomy, query.taxonomy));
     }
+    if (query.locale) {
+      conditions.push(eq(terms.locale, query.locale));
+    }
+    if (query.translationGroupId) {
+      conditions.push(eq(terms.translationGroupId, query.translationGroupId));
+    }
 
     const search = query.q?.trim();
     if (search) {
@@ -192,6 +204,10 @@ export class TermService extends BaseRepository<TermDto> {
       .from(terms)
       .where(conditions.length > 0 ? and(...conditions) : undefined)
       .orderBy(asc(terms.taxonomy), asc(terms.name));
+  }
+
+  async findByTranslationGroupId(groupId: string): Promise<TermDto[]> {
+    return this.listTerms({ translationGroupId: groupId });
   }
 
   async getTermById(id: string): Promise<TermDto> {
@@ -250,10 +266,15 @@ export class TermService extends BaseRepository<TermDto> {
       coverMediaId
     });
 
+    const locale = input.locale?.trim() || "en-US";
+    const translationGroupId = input.translationGroupId?.trim() || null;
+
     const now = new Date();
     const record: TermDto = {
       id: randomUUID(),
       taxonomy: filtered.taxonomy,
+      locale,
+      translationGroupId,
       slug: filtered.slug,
       name: filtered.name,
       description: filtered.description ?? "",
@@ -321,10 +342,18 @@ export class TermService extends BaseRepository<TermDto> {
       coverMediaId: nextCoverMediaId
     });
 
+    const nextLocale = input.locale !== undefined && input.locale.trim() ? input.locale.trim() : existing.locale;
+    const nextTranslationGroupId =
+      input.translationGroupId !== undefined
+        ? input.translationGroupId?.trim() || null
+        : existing.translationGroupId;
+
     try {
       const [updated] = await this.db
         .update(terms)
         .set({
+          locale: nextLocale,
+          translationGroupId: nextTranslationGroupId,
           name: filtered.name,
           slug: filtered.slug,
           description: filtered.description ?? "",

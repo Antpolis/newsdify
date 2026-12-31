@@ -157,12 +157,17 @@ export async function findRedirect(db: PublicDb, fromPath: string): Promise<Publ
 export async function findContentByTypeAndSlug(
   db: PublicDb,
   type: string,
-  slug: string
+  slug: string,
+  locale?: string
 ): Promise<HydratedContentDto | null> {
+  const conditions = [eq(contents.type, type), eq(contents.slug, slug)];
+  if (locale) {
+    conditions.push(eq(contents.locale, locale));
+  }
   const [row] = await db
     .select()
     .from(contents)
-    .where(and(eq(contents.type, type), eq(contents.slug, slug)))
+    .where(and(...conditions))
     .limit(1);
   if (!row) return null;
   const [hydrated] = await hydrateContents(db, [row]);
@@ -171,10 +176,14 @@ export async function findContentByTypeAndSlug(
 
 export async function listPublishedArticles(
   db: PublicDb,
-  params: { page: number; perPage: number }
+  params: { page: number; perPage: number; locale?: string }
 ): Promise<ListPublishedResult> {
   const offset = (params.page - 1) * params.perPage;
-  const filter = and(eq(contents.status, "published"), eq(contents.type, "article"));
+  const conditions = [eq(contents.status, "published"), eq(contents.type, "article")];
+  if (params.locale) {
+    conditions.push(eq(contents.locale, params.locale));
+  }
+  const filter = and(...conditions);
   const [rows, countRows] = await Promise.all([
     db
       .select()
@@ -195,26 +204,35 @@ export async function listPublishedArticles(
 export async function findTermByTaxonomyAndSlug(
   db: PublicDb,
   taxonomy: string,
-  slug: string
+  slug: string,
+  locale?: string
 ): Promise<TermDto | null> {
+  const conditions = [eq(terms.taxonomy, taxonomy), eq(terms.slug, slug)];
+  if (locale) {
+    conditions.push(eq(terms.locale, locale));
+  }
   const [row] = await db
     .select()
     .from(terms)
-    .where(and(eq(terms.taxonomy, taxonomy), eq(terms.slug, slug)))
+    .where(and(...conditions))
     .limit(1);
   return (row as unknown as TermDto) ?? null;
 }
 
 export async function listPublishedArticlesByTerm(
   db: PublicDb,
-  params: { termId: string; page: number; perPage: number }
+  params: { termId: string; page: number; perPage: number; locale?: string }
 ): Promise<ListPublishedResult> {
   const offset = (params.page - 1) * params.perPage;
-  const filter = and(
+  const conditions = [
     eq(content_terms.termId, params.termId),
     eq(contents.status, "published"),
     eq(contents.type, "article")
-  );
+  ];
+  if (params.locale) {
+    conditions.push(eq(contents.locale, params.locale));
+  }
+  const filter = and(...conditions);
   const [rows, countRows] = await Promise.all([
     db
       .select({ content: contents })
@@ -237,7 +255,14 @@ export async function listPublishedArticlesByTerm(
   return { items, total: countRows[0]?.count ?? 0 };
 }
 
-export async function listCategories(db: PublicDb): Promise<TermDto[]> {
-  const rows = await db.select().from(terms).where(eq(terms.taxonomy, "category"));
+export async function listCategories(db: PublicDb, locale?: string): Promise<TermDto[]> {
+  const conditions = [eq(terms.taxonomy, "category")];
+  if (locale) {
+    conditions.push(eq(terms.locale, locale));
+  }
+  const rows = await db
+    .select()
+    .from(terms)
+    .where(and(...conditions));
   return rows as unknown as TermDto[];
 }

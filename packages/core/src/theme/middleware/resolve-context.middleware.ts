@@ -17,30 +17,88 @@ import {
   type UrlPatternRegistry
 } from "../url-pattern-registry.ts";
 
+export interface ResolvedLocalePayload {
+  pathname: string;
+  query?: Record<string, unknown>;
+  locale?: string;
+  dir?: "ltr" | "rtl";
+  localePrefix?: string;
+  strippedPathname: string;
+  redirect?: UiRedirectTarget;
+}
+
 export interface ResolveContextMiddlewareDeps {
   registry?: UrlPatternRegistry;
   site: UiSiteInfo | (() => UiSiteInfo | Promise<UiSiteInfo>);
   perPage?: number;
   findRedirect?: (fromPath: string) => Promise<UiRedirectTarget | null>;
-  findHomePage?: () => Promise<ContentDto | null>;
-  findContentByTypeAndSlug: (type: string, slug: string) => Promise<ContentDto | null>;
+  findHomePage?: (locale?: string) => Promise<ContentDto | null>;
+  findContentByTypeAndSlug: (
+    type: string,
+    slug: string,
+    locale?: string
+  ) => Promise<ContentDto | null>;
   listPublishedContent: (opts: {
     page: number;
     perPage: number;
+    locale?: string;
   }) => Promise<{ items: ContentDto[]; total: number }>;
-  findTermByTaxonomyAndSlug: (taxonomy: string, slug: string) => Promise<TermDto | null>;
+  findTermByTaxonomyAndSlug: (
+    taxonomy: string,
+    slug: string,
+    locale?: string
+  ) => Promise<TermDto | null>;
   listPublishedContentByTerm: (opts: {
     termId: string;
     page: number;
     perPage: number;
+    locale?: string;
   }) => Promise<{ items: ContentDto[]; total: number }>;
   searchPublishedContent?: (opts: {
     query: string;
     page: number;
     perPage: number;
+    locale?: string;
   }) => Promise<{ items: ContentDto[]; total: number }>;
-  listCategories?: () => Promise<TermDto[]>;
+  listCategories?: (locale?: string) => Promise<TermDto[]>;
   applyFilters?: <T = unknown>(hook: string, initialValue: T) => Promise<T>;
+}
+
+async function applyResolveLocaleFilter(
+  applyFilters: ResolveContextMiddlewareDeps["applyFilters"],
+  pathname: string,
+  query: Record<string, unknown>
+): Promise<ResolvedLocalePayload> {
+  const initial: ResolvedLocalePayload = {
+    pathname,
+    query,
+    locale: undefined,
+    strippedPathname: pathname,
+    redirect: undefined
+  };
+  if (!applyFilters) {
+    return initial;
+  }
+  try {
+    const filtered = await applyFilters<ResolvedLocalePayload>(
+      "public.route.resolve_locale",
+      initial
+    );
+    if (!filtered || typeof filtered !== "object") {
+      return initial;
+    }
+    return {
+      ...initial,
+      ...filtered,
+      strippedPathname:
+        typeof filtered.strippedPathname === "string" &&
+        filtered.strippedPathname.startsWith("/")
+          ? filtered.strippedPathname
+          : pathname
+    };
+  } catch {
+    return initial;
+  }
 }
 
 async function applyContextResolvedFilter(
@@ -97,12 +155,52 @@ export function createResolveContextMiddleware(
   const registry = deps.registry ?? createDefaultUrlPatternRegistry();
   const perPage = deps.perPage ?? DEFAULT_PER_PAGE;
 
-  return async (req, _res, next) => {
+  return async (req, res, next) => {
     try {
       const requestUrl = req.path || "/";
       const canonicalUrl = normalizePathname(requestUrl);
       const site = typeof deps.site === "function" ? await deps.site() : deps.site;
-      const categories = deps.listCategories ? await deps.listCategories() : [];
+
+      const localeResult = await applyResolveLocaleFilter(
+        deps.applyFilters,
+        canonicalUrl,
+        (req.query ?? {}) as Record<string, unknown>
+      );
+      const activeLocale = localeResult.locale;
+      const strippedPathname = localeResult.strippedPathname;
+
+      if (activeLocale) {
+        (req as unknown as Record<string, unknown>).resolvedLocale = {
+          locale: activeLocale,
+          dir: localeResult.dir,
+          localePrefix: localeResult.localePrefix ?? ""
+        };
+        if (res && res.locals) {
+          res.locals.locale = activeLocale;
+        }
+      }
+
+      const categories = deps.listCategories ? await deps.listCategories(activeLocale) : [];
+
+      if (
+        localeResult.redirect &&
+        typeof localeResult.redirect.to === "string" &&
+        localeResult.redirect.to.startsWith("/") &&
+        !localeResult.redirect.to.startsWith("//")
+      ) {
+        req.uiContext = await applyContextResolvedFilter(
+          deps.applyFilters,
+          buildNotFoundContext(
+            requestUrl,
+            canonicalUrl,
+            site,
+            categories,
+            localeResult.redirect
+          )
+        );
+        next();
+        return;
+      }
 
       if (deps.findRedirect) {
         const redirect = await deps.findRedirect(canonicalUrl);
@@ -116,7 +214,7 @@ export function createResolveContextMiddleware(
         }
       }
 
-      const matched = registry.match(canonicalUrl);
+      const matched = registry.match(strippedPathname);
       if (!matched) {
         req.uiContext = await applyContextResolvedFilter(
           deps.applyFilters,
@@ -130,8 +228,8 @@ export function createResolveContextMiddleware(
 
       if (matched.kind === "content" && matched.type === "home") {
         const [{ items, total }, homePage] = await Promise.all([
-          deps.listPublishedContent({ page, perPage }),
-          deps.findHomePage ? deps.findHomePage() : Promise.resolve(null)
+          deps.listPublishedContent({ page, perPage, locale: activeLocale }),
+          deps.findHomePage ? deps.findHomePage(activeLocale) : Promise.resolve(null)
         ]);
         const context: ContentContext = {
           kind: "content",
@@ -161,7 +259,7 @@ export function createResolveContextMiddleware(
         const query = typeof rawQ === "string" ? rawQ.trim() : "";
         const { items, total } =
           query && deps.searchPublishedContent
-            ? await deps.searchPublishedContent({ query, page, perPage })
+            ? await deps.searchPublishedContent({ query, page, perPage, locale: activeLocale })
             : { items: [], total: 0 };
         const context: ContentContext = {
           kind: "content",
@@ -188,7 +286,7 @@ export function createResolveContextMiddleware(
 
       if (matched.kind === "content") {
         const slug = matched.params.slug ?? "";
-        const content = await deps.findContentByTypeAndSlug(matched.type, slug);
+        const content = await deps.findContentByTypeAndSlug(matched.type, slug, activeLocale);
         if (!content) {
           req.uiContext = await applyContextResolvedFilter(
             deps.applyFilters,
@@ -219,7 +317,7 @@ export function createResolveContextMiddleware(
       }
 
       const slug = matched.params.slug ?? "";
-      const term = await deps.findTermByTaxonomyAndSlug(matched.taxonomy, slug);
+      const term = await deps.findTermByTaxonomyAndSlug(matched.taxonomy, slug, activeLocale);
       if (!term) {
         req.uiContext = await applyContextResolvedFilter(
           deps.applyFilters,
@@ -232,7 +330,8 @@ export function createResolveContextMiddleware(
       const { items, total } = await deps.listPublishedContentByTerm({
         termId: term.id ?? term.slug,
         page,
-        perPage
+        perPage,
+        locale: activeLocale
       });
       const context: TermContext = {
         kind: "term",

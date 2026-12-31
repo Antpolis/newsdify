@@ -11,6 +11,7 @@ export type {
   UiPagination,
   UiBreadcrumbItem,
   UiRedirectTarget,
+  UiLocaleSwitcherItem,
   UiSeoMeta,
   HeadCollector,
   HeadTag,

@@ -3,6 +3,8 @@ import type { MediaDto } from "./media.dto.ts";
 export interface TermDto {
   id?: string;
   taxonomy: string;
+  locale: string;
+  translationGroupId: string | null;
   slug: string;
   name: string;
   description: string;
