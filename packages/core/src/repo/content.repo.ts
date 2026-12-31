@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { Inject, Service } from "@tsed/di";
 import { NEWSDIFY_DB, type NewsdifyDatabase } from "../db/client.ts";
+import {
+  buildPaginationMeta,
+  parsePaginationQuery,
+  type PaginatedResult
+} from "../ulti/pagination.ulti.ts";
 import { ContentEventHook } from "../hooks/event/content-event.hook.ts";
 import { ContentFilterHook } from "../hooks/filter/content-filter.hook.ts";
 import { BaseRepository } from "./base.repo.ts";
@@ -62,6 +67,8 @@ export interface ListContentsQuery {
   status?: string;
   termId?: string;
   q?: string;
+  page?: number | string;
+  perPage?: number | string;
 }
 
 export interface CreateContentInput {
@@ -392,7 +399,8 @@ export class ContentService extends BaseRepository<ContentDto> {
     }
   }
 
-  async listContents(query: ListContentsQuery = {}): Promise<ContentDto[]> {
+  async listContents(query: ListContentsQuery = {}): Promise<PaginatedResult<ContentDto>> {
+    const { page, perPage, offset } = parsePaginationQuery(query);
     const conditions: SQL[] = [];
 
     if (query.type) {
@@ -417,21 +425,37 @@ export class ContentService extends BaseRepository<ContentDto> {
         .where(eq(content_terms.termId, query.termId));
       const ids = termContentRows.map((r) => r.contentId);
       if (ids.length === 0) {
-        return [];
+        return { items: [], pagination: buildPaginationMeta(page, perPage, 0) };
       }
       conditions.push(inArray(contents.id, ids));
     }
     if (query.q && query.q.trim()) {
       const search = query.q.trim();
-      conditions.push(sql`${contents.searchVector} @@ plainto_tsquery('simple', ${search})`);
+      const pattern = `%${search}%`;
+      const qCondition = or(
+        sql`${contents.searchVector} @@ plainto_tsquery('simple', ${search})`,
+        ilike(contents.title, pattern),
+        ilike(contents.slug, pattern)
+      );
+      if (qCondition) {
+        conditions.push(qCondition);
+      }
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const [{ value: totalRaw }] = await this.db
+      .select({ value: count() })
+      .from(contents)
+      .where(whereClause);
+    const total = Number(totalRaw ?? 0);
+
     const rows = await this.db
       .select()
       .from(contents)
       .where(whereClause)
-      .orderBy(desc(contents.updatedAt));
+      .orderBy(desc(contents.updatedAt), desc(contents.id))
+      .limit(perPage)
+      .offset(offset);
 
     const ids = rows.map((r) => r.id);
     const [termsMap, mediaMap] = await Promise.all([
@@ -439,13 +463,17 @@ export class ContentService extends BaseRepository<ContentDto> {
       this.loadLinkedMediaMap(this.db, ids)
     ]);
 
-    return rows.map((row) =>
-      serializeContent(row, termsMap.get(row.id) ?? [], mediaMap.get(row.id) ?? [])
-    );
+    return {
+      items: rows.map((row) =>
+        serializeContent(row, termsMap.get(row.id) ?? [], mediaMap.get(row.id) ?? [])
+      ),
+      pagination: buildPaginationMeta(page, perPage, total)
+    };
   }
 
   async findByTranslationGroupId(groupId: string): Promise<ContentDto[]> {
-    return this.listContents({ translationGroupId: groupId });
+    const result = await this.listContents({ translationGroupId: groupId, perPage: 100 });
+    return result.items;
   }
 
   async getContentRowById(id: string): Promise<typeof contents.$inferSelect> {

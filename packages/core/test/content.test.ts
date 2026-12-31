@@ -330,15 +330,37 @@ describe(
         `/api/admin/contents?type=article&status=draft&termId=${term1Id}&q=penguins`
       , { cookie: adminCookie });
       assert.equal(res.status, 200);
-      const data = (await res.json()) as { contents: Array<{ id: string }> };
-      assert.ok(data.contents.some((c) => c.id === articleId));
+      const data = (await res.json()) as {
+        items: Array<{ id: string }>;
+        pagination: { page: number; perPage: number; total: number; totalPages: number };
+      };
+      assert.ok(data.items.some((c) => c.id === articleId));
+      assert.equal(data.pagination.page, 1);
+      assert.equal(data.pagination.perPage, 25);
+      assert.ok(data.pagination.total >= 1);
+
+      const partialRes = await api("GET", "/api/admin/contents?q=peng", {
+        cookie: adminCookie
+      });
+      assert.equal(partialRes.status, 200);
+      const partialData = (await partialRes.json()) as {
+        items: Array<{ id: string }>;
+        pagination: { total: number };
+      };
+      assert.ok(partialData.items.some((c) => c.id === articleId));
+      assert.ok(partialData.pagination.total >= 1);
 
       const missRes = await api("GET", "/api/admin/contents?q=nonexistentxyztoken999", {
         cookie: adminCookie
       });
       assert.equal(missRes.status, 200);
-      const missData = (await missRes.json()) as { contents: Array<{ id: string }> };
-      assert.equal(missData.contents.length, 0);
+      const missData = (await missRes.json()) as {
+        items: Array<{ id: string }>;
+        pagination: { total: number; totalPages: number };
+      };
+      assert.equal(missData.items.length, 0);
+      assert.equal(missData.pagination.total, 0);
+      assert.equal(missData.pagination.totalPages, 1);
     });
 
     it("enforces author ownership RBAC (403 on another author's content)", async () => {

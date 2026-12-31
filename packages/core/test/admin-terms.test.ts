@@ -305,22 +305,26 @@ describe("Term CRUD API integration (Postgres)", { skip: !TEST_DB_HOST }, () => 
     });
     assert.equal(allRes.status, 200);
     const allData = await allRes.json();
-    assert.ok(allData.terms.length >= 2);
+    assert.ok(allData.items.length >= 2);
+    assert.equal(allData.pagination.page, 1);
+    assert.equal(allData.pagination.perPage, 25);
+    assert.ok(allData.pagination.total >= 2);
 
     const catRes = await fetch(`${baseUrl}/api/admin/terms?taxonomy=category`, {
       headers: { cookie: authorCookie }
     });
     assert.equal(catRes.status, 200);
     const catData = await catRes.json();
-    assert.ok(catData.terms.every((t: { taxonomy: string }) => t.taxonomy === "category"));
+    assert.ok(catData.items.every((t: { taxonomy: string }) => t.taxonomy === "category"));
 
     const searchRes = await fetch(`${baseUrl}/api/admin/terms?q=TypeScript`, {
       headers: { cookie: authorCookie }
     });
     assert.equal(searchRes.status, 200);
     const searchData = await searchRes.json();
-    assert.equal(searchData.terms.length, 1);
-    assert.equal(searchData.terms[0].slug, "typescript-5");
+    assert.equal(searchData.items.length, 1);
+    assert.equal(searchData.items[0].slug, "typescript-5");
+    assert.equal(searchData.pagination.total, 1);
   });
 
   it("prevents parent_id self-reference and ancestor cycles with 409 Conflict", async () => {
