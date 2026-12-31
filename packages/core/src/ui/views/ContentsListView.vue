@@ -13,6 +13,7 @@ interface ContentListItem {
   slug: string;
   status: string;
   authorId: string | null;
+  publishedAt: string | null;
   updatedAt: string;
 }
 
@@ -35,7 +36,7 @@ function parsePerPage(value: unknown): number {
   return VALID_PER_PAGE.includes(parsed) ? parsed : 25;
 }
 
-function formatDate(value?: string): string {
+function formatDate(value?: string | null): string {
   if (!value) return "-";
   const d = new Date(value);
   return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
@@ -210,6 +211,7 @@ onMounted(loadContents);
               <th>Type</th>
               <th>Slug</th>
               <th>Status</th>
+              <th>Published</th>
               <th>Updated</th>
               <th>Actions</th>
             </tr>
@@ -226,6 +228,7 @@ onMounted(loadContents);
                   {{ item.status }}
                 </span>
               </td>
+              <td class="muted">{{ formatDate(item.publishedAt) }}</td>
               <td class="muted">{{ formatDate(item.updatedAt) }}</td>
               <td>
                 <div class="actions">

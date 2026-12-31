@@ -481,7 +481,7 @@ export class ContentService extends BaseRepository<ContentDto> {
       .select()
       .from(contents)
       .where(whereClause)
-      .orderBy(desc(contents.updatedAt), desc(contents.id))
+      .orderBy(sql`${contents.publishedAt} DESC NULLS LAST`, desc(contents.updatedAt), desc(contents.id))
       .limit(perPage)
       .offset(offset);
 
