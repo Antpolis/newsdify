@@ -1,61 +1,80 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { UseSeoMeta, UseUiContext } from "@newsdify/sdk/ui";
+import LatestArticlesSlider from "./components/LatestArticlesSlider.vue";
+import TopStoriesList from "./components/TopStoriesList.vue";
+import NewsletterBanner from "./components/NewsletterBanner.vue";
+import MostSearchedTicker from "./components/MostSearchedTicker.vue";
+import CategoryShowcase from "./components/CategoryShowcase.vue";
+import PopularReadsBand from "./components/PopularReadsBand.vue";
+import LatestArticlesGrid from "./components/LatestArticlesGrid.vue";
 
 const ctx = UseUiContext();
 UseSeoMeta();
 
 const articles = computed(() => ("items" in ctx && Array.isArray(ctx.items) ? ctx.items : []));
 const pagination = computed(() => ("pagination" in ctx ? ctx.pagination : undefined));
+
+const sliderArticles = computed(() => articles.value.slice(0, 5));
+const topStories = computed(() =>
+  articles.value.length > 5 ? articles.value.slice(5, 11) : articles.value.slice(0, 6)
+);
+const tickerArticles = computed(() => articles.value.slice(0, 6));
+const showcaseLeft = computed(() => articles.value.slice(0, 6));
+const showcaseFeatured = computed(() => articles.value[0] ?? null);
+const showcaseRight = computed(() =>
+  articles.value.length > 6 ? articles.value.slice(6, 12) : articles.value.slice(0, 6)
+);
+const popularReads = computed(() => articles.value.slice(0, 6));
+
+const catLabels = computed(() => {
+  const cats = ctx.categories ?? [];
+  return {
+    left: cats[0]?.name || "Editor's Picks",
+    center: cats[1]?.name || "Spotlight",
+    right: cats[2]?.name || "More Stories"
+  };
+});
 </script>
 
 <template>
   <section class="nd-home">
-    <header class="nd-hero">
-      <h1 class="nd-hero-title">{{ ctx.site.name }}</h1>
-      <p class="nd-hero-subtitle">Latest stories and updates.</p>
-    </header>
+    <div v-if="articles.length" class="hero-grid">
+      <div class="hero-main">
+        <LatestArticlesSlider :articles="sliderArticles" />
+      </div>
+      <div class="hero-sidebar">
+        <TopStoriesList title="Top Stories" :articles="topStories" />
+      </div>
+    </div>
 
-    <NArticleList v-if="articles.length" :articles="articles" class="nd-feed" />
-    <p v-else class="nd-empty">No articles published yet.</p>
+    <NewsletterBanner />
 
-    <NPagination
-      v-if="pagination && pagination.totalPages > 1"
-      :page="pagination.page"
-      :total-pages="pagination.totalPages"
-      base-path="/"
-      class="nd-pagination"
+    <MostSearchedTicker label="Most Searched" :articles="tickerArticles" />
+
+    <CategoryShowcase
+      v-if="articles.length >= 2"
+      :left-heading="catLabels.left"
+      :center-heading="catLabels.center"
+      :right-heading="catLabels.right"
+      :left-articles="showcaseLeft"
+      :featured="showcaseFeatured"
+      :right-articles="showcaseRight"
     />
+
+    <PopularReadsBand v-if="articles.length" title="Popular Reads" :articles="popularReads" />
+
+    <LatestArticlesGrid title="Latest articles" :articles="articles" />
+
+    <div v-if="pagination && pagination.totalPages > 1" class="pagination-wrap">
+      <NPagination
+        :page="pagination.page"
+        :total-pages="pagination.totalPages"
+        base-path="/"
+      />
+      <p class="pagination-info">
+        Page {{ pagination.page }} of {{ pagination.totalPages }}
+      </p>
+    </div>
   </section>
 </template>
-
-<style scoped>
-.nd-hero {
-  margin-bottom: 2rem;
-  padding-bottom: 1.5rem;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.nd-hero-title {
-  margin: 0 0 0.5rem;
-  font-size: 2rem;
-  font-weight: 800;
-  letter-spacing: -0.03em;
-  color: #111827;
-}
-
-.nd-hero-subtitle {
-  margin: 0;
-  color: #4b5563;
-  font-size: 1.05rem;
-}
-
-.nd-empty {
-  color: #6b7280;
-  padding: 2rem 0;
-}
-
-.nd-pagination {
-  margin-top: 2rem;
-}
-</style>

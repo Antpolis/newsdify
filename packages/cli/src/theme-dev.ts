@@ -1,5 +1,6 @@
 import { createRequire } from "node:module";
 import path from "node:path";
+import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 import { createServer, type Connect, type ViteDevServer } from "vite";
 import {
@@ -55,6 +56,7 @@ export async function createThemeDevLoader(
     },
     plugins: [
       createVirtualThemeEntryPlugin(layoutPath, setupPath, templates),
+      tailwindcss(),
       vue()
     ]
   });

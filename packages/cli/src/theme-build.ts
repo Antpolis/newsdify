@@ -1,5 +1,6 @@
 import { copyFile, mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import tailwindcss from "@tailwindcss/vite";
 import vue from "@vitejs/plugin-vue";
 import { build as viteBuild, type Plugin } from "vite";
 import { scanPluginSource } from "./scanner.js";
@@ -180,6 +181,7 @@ export async function buildAndScanTheme(
     logLevel: "silent",
     plugins: [
       createVirtualThemeEntryPlugin(layoutPath, setupPath, templates),
+      tailwindcss(),
       vue()
     ],
     define: {

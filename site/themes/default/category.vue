@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { BuildBreadcrumbs, IsTermContext, UseSeoMeta, UseUiContext } from "@newsdify/sdk/ui";
+import LatestArticlesGrid from "./components/LatestArticlesGrid.vue";
 
 const ctx = UseUiContext();
 UseSeoMeta();
@@ -16,58 +17,26 @@ const basePath = computed(() => (term.value ? `/${term.value.taxonomy}/${term.va
   <section v-if="term" class="nd-category">
     <NBreadcrumb
       :items="breadcrumbs"
-      class="nd-breadcrumb"
+      class="breadcrumb-nav"
     />
 
-    <header class="nd-category-header">
-      <h1 class="nd-category-title">{{ term.name }}</h1>
-      <p v-if="term.description" class="nd-category-desc">{{ term.description }}</p>
+    <header class="page-header">
+      <h1 class="header1">{{ term.name }}</h1>
+      <p v-if="term.description" class="page-subtitle">{{ term.description }}</p>
     </header>
 
-    <NArticleList v-if="articles.length" :articles="articles" />
-    <p v-else class="nd-empty">No articles in this category yet.</p>
+    <LatestArticlesGrid v-if="articles.length" :articles="articles" />
+    <p v-else class="empty-state">No articles in this category yet.</p>
 
-    <NPagination
-      v-if="pagination && pagination.totalPages > 1"
-      :page="pagination.page"
-      :total-pages="pagination.totalPages"
-      :base-path="basePath"
-      class="nd-pagination"
-    />
+    <div v-if="pagination && pagination.totalPages > 1" class="pagination-wrap">
+      <NPagination
+        :page="pagination.page"
+        :total-pages="pagination.totalPages"
+        :base-path="basePath"
+      />
+      <p class="pagination-info">
+        Page {{ pagination.page }} of {{ pagination.totalPages }}
+      </p>
+    </div>
   </section>
 </template>
-
-<style scoped>
-.nd-breadcrumb {
-  margin-bottom: 1rem;
-  font-size: 0.875rem;
-  color: #6b7280;
-}
-
-.nd-category-header {
-  margin-bottom: 2rem;
-  padding-bottom: 1rem;
-  border-bottom: 1px solid #e5e7eb;
-}
-
-.nd-category-title {
-  margin: 0 0 0.5rem;
-  font-size: 2rem;
-  font-weight: 800;
-  color: #111827;
-}
-
-.nd-category-desc {
-  margin: 0;
-  color: #4b5563;
-}
-
-.nd-empty {
-  color: #6b7280;
-  padding: 2rem 0;
-}
-
-.nd-pagination {
-  margin-top: 2rem;
-}
-</style>

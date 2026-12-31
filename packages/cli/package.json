@@ -12,8 +12,11 @@
   "dependencies": {
     "@newsdify/core": "workspace:*",
     "@newsdify/sdk": "workspace:*",
+    "@tailwindcss/vite": "^4.3.5",
     "@vitejs/plugin-vue": "^5.2.1",
+    "daisyui": "^5.8.3",
     "esbuild": "^0.25.0",
+    "tailwindcss": "^4.3.5",
     "vite": "^8.4.6"
   },
   "devDependencies": {

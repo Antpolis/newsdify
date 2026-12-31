@@ -23,5 +23,9 @@
     "overrides": {
       "esbuild": "0.28.2"
     }
+  },
+  "dependencies": {
+    "daisyui": "^5.8.3",
+    "tailwindcss": "^4.3.5"
   }
 }
