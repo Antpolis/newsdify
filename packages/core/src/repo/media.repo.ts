@@ -20,7 +20,7 @@ import {
   type ImageDimensions
 } from "../ulti/media.ulti.ts";
 
-export const MAX_MEDIA_UPLOAD_BYTES = 10 * 1024 * 1024;
+export const MAX_MEDIA_UPLOAD_BYTES = 50 * 1024 * 1024;
 
 export class MediaError extends Error {
   readonly status: number;

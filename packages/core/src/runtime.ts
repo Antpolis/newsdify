@@ -147,7 +147,8 @@ export interface WebsiteRuntime {
 
 export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRuntime {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: "50mb" }));
+  app.use(express.urlencoded({ extended: true, limit: "50mb" }));
   app.use(cookieParser());
   const pluginRouter = express.Router();
   const modulePublicRouter = express.Router();
