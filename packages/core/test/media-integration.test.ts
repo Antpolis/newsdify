@@ -148,6 +148,8 @@ describe("Media CRUD, upload, /uploads serving, media_terms & ON DELETE RESTRICT
         height: number | null;
         sizeBytes: number;
         alt: string;
+        createdAt: string;
+        updatedAt: string;
         termIds: string[];
       };
     };
@@ -156,6 +158,7 @@ describe("Media CRUD, upload, /uploads serving, media_terms & ON DELETE RESTRICT
     assert.equal(data.item.height, 1);
     assert.equal(data.item.sizeBytes, PNG_1X1.length);
     assert.equal(data.item.alt, "Test pixel");
+    assert.equal(data.item.updatedAt, data.item.createdAt);
     assert.deepEqual(data.item.termIds, [termId]);
     assert.ok(data.item.url.startsWith("/uploads/"));
 
@@ -171,8 +174,17 @@ describe("Media CRUD, upload, /uploads serving, media_terms & ON DELETE RESTRICT
       headers: { Cookie: authorCookie }
     });
     assert.equal(listRes.status, 200);
-    const listBody = (await listRes.json()) as { items: Array<{ id: string }> };
-    assert.ok(listBody.items.some((i) => i.id === data.item.id));
+    const listBody = (await listRes.json()) as {
+      items: Array<{ id: string; updatedAt: string; terms?: Array<{ id: string; taxonomy: string; slug: string; name: string }> }>;
+    };
+    const listedItem = listBody.items.find((i) => i.id === data.item.id);
+    assert.ok(listedItem);
+    assert.equal(listedItem.updatedAt, data.item.updatedAt);
+    assert.ok(Array.isArray(listedItem.terms));
+    assert.equal(listedItem.terms.length, 1);
+    assert.equal(listedItem.terms[0].id, termId);
+    assert.equal(listedItem.terms[0].taxonomy, "category");
+    assert.equal(listedItem.terms[0].name, "Media Category");
 
     // Author receives 403 on PATCH, PUT /terms, DELETE
     const patchForbidden = await fetch(`${baseUrl}/api/admin/media/${data.item.id}`, {
@@ -217,8 +229,9 @@ describe("Media CRUD, upload, /uploads serving, media_terms & ON DELETE RESTRICT
       body: JSON.stringify({ alt: "Updated alt" })
     });
     assert.equal(patchOk.status, 200);
-    const patchBody = (await patchOk.json()) as { item: { alt: string } };
+    const patchBody = (await patchOk.json()) as { item: { alt: string; updatedAt: string } };
     assert.equal(patchBody.item.alt, "Updated alt");
+    assert.ok(new Date(patchBody.item.updatedAt).getTime() >= new Date(data.item.updatedAt).getTime());
 
     const termsOk = await fetch(`${baseUrl}/api/admin/media/${data.item.id}/terms`, {
       method: "PUT",
@@ -230,8 +243,9 @@ describe("Media CRUD, upload, /uploads serving, media_terms & ON DELETE RESTRICT
       body: JSON.stringify({ termIds: [] })
     });
     assert.equal(termsOk.status, 200);
-    const termsBody = (await termsOk.json()) as { item: { termIds: string[] } };
+    const termsBody = (await termsOk.json()) as { item: { termIds: string[]; updatedAt: string } };
     assert.deepEqual(termsBody.item.termIds, []);
+    assert.ok(new Date(termsBody.item.updatedAt).getTime() >= new Date(patchBody.item.updatedAt).getTime());
 
     // Link media to content to trigger ON DELETE RESTRICT -> 409 MEDIA_IN_USE
     const contentId = randomUUID();

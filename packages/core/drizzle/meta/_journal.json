@@ -15,6 +15,13 @@
       "when": 1798643700000,
       "tag": "0001_multilang_locale",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798700000000,
+      "tag": "0002_media_updated_at",
+      "breakpoints": true
     }
   ]
 }

@@ -167,3 +167,25 @@ test("AC-2: packages/core/dist/index.js externalizes drizzle-orm/* and pg/*", ()
   assert.doesNotMatch(bundle, /class\s+PgTable\b/, "drizzle-orm internals must not be bundled");
   assert.doesNotMatch(bundle, /PgDialect\b/, "drizzle-orm dialect internals must not be bundled");
 });
+
+test("SPEC-011: 0002_media_updated_at.sql adds media.updated_at via 3-step backfill with zero ENUMs and zero DEFAULTs", () => {
+  const migrationPath = path.join(DRIZZLE_DIR, "0002_media_updated_at.sql");
+  assert.ok(fs.existsSync(migrationPath), "0002_media_updated_at.sql must exist");
+  const sql = fs.readFileSync(migrationPath, "utf8");
+
+  assert.doesNotMatch(sql, /\bCREATE\s+TYPE\b/i, "migration must not define CREATE TYPE / ENUM");
+  assert.doesNotMatch(sql, /\bENUM\s*\(/i, "migration must not use ENUM");
+  assert.doesNotMatch(sql, /\bDEFAULT\b/i, "migration must not use SQL DEFAULT values");
+
+  assert.match(sql, /ALTER\s+TABLE\s+"media"\s+ADD\s+COLUMN\s+"updated_at"\s+timestamp\s+with\s+time\s+zone;/i);
+  assert.match(sql, /UPDATE\s+"media"\s+SET\s+"updated_at"\s*=\s*"created_at"\s+WHERE\s+"updated_at"\s+IS\s+NULL;/i);
+  assert.match(sql, /ALTER\s+TABLE\s+"media"\s+ALTER\s+COLUMN\s+"updated_at"\s+SET\s+NOT\s+NULL;/i);
+
+  const journalPath = path.join(DRIZZLE_DIR, "meta", "_journal.json");
+  const journal = JSON.parse(fs.readFileSync(journalPath, "utf8")) as {
+    entries: Array<{ idx: number; tag: string }>;
+  };
+  const entry = journal.entries.find((e) => e.tag === "0002_media_updated_at");
+  assert.ok(entry, "journal must include 0002_media_updated_at");
+  assert.equal(entry.idx, 2, "0002_media_updated_at must have idx 2");
+});

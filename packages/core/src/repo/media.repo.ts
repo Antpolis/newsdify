@@ -47,9 +47,8 @@ export interface ValidatedUpload {
   dimensions: ImageDimensions;
 }
 
-import type { MediaDto } from "../dto/media.dto.ts";
-import type { TermDto } from "../dto/term.dto.ts";
-export type { MediaDto };
+import type { MediaDto, MediaTermSummaryDto } from "../dto/media.dto.ts";
+export type { MediaDto, MediaTermSummaryDto };
 
 export interface MediaServiceDeps {
   db: NewsdifyDatabase;
@@ -123,7 +122,7 @@ function getPgErrorCode(err: unknown): string | undefined {
 function toMediaDto(
   row: typeof media.$inferSelect,
   termIds: string[],
-  termSummaries?: TermDto[]
+  termSummaries?: MediaTermSummaryDto[]
 ): MediaDto {
   return {
     id: row.id,
@@ -135,6 +134,7 @@ function toMediaDto(
     height: row.height,
     alt: row.alt,
     createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
     termIds,
     ...(termSummaries ? { terms: termSummaries } : {})
   };
@@ -220,18 +220,37 @@ export class MediaRepository extends BaseRepository<MediaDto> {
 
     const rowIds = rows.map((r) => r.id);
     const allLinks = await db
-      .select({ mediaId: media_terms.mediaId, termId: media_terms.termId })
+      .select({
+        mediaId: media_terms.mediaId,
+        id: terms.id,
+        taxonomy: terms.taxonomy,
+        slug: terms.slug,
+        name: terms.name
+      })
       .from(media_terms)
+      .innerJoin(terms, eq(media_terms.termId, terms.id))
       .where(inArray(media_terms.mediaId, rowIds));
 
     const termIdsByMedia = new Map<string, string[]>();
+    const termsByMedia = new Map<string, MediaTermSummaryDto[]>();
     for (const link of allLinks) {
-      const existing = termIdsByMedia.get(link.mediaId) ?? [];
-      existing.push(link.termId);
-      termIdsByMedia.set(link.mediaId, existing);
+      const existingIds = termIdsByMedia.get(link.mediaId) ?? [];
+      existingIds.push(link.id);
+      termIdsByMedia.set(link.mediaId, existingIds);
+
+      const existingTerms = termsByMedia.get(link.mediaId) ?? [];
+      existingTerms.push({
+        id: link.id,
+        taxonomy: link.taxonomy,
+        slug: link.slug,
+        name: link.name
+      });
+      termsByMedia.set(link.mediaId, existingTerms);
     }
 
-    return rows.map((row) => toMediaDto(row, termIdsByMedia.get(row.id) ?? []));
+    return rows.map((row) =>
+      toMediaDto(row, termIdsByMedia.get(row.id) ?? [], termsByMedia.get(row.id) ?? [])
+    );
   }
 
   async getMediaById(id: string): Promise<MediaDto> {
@@ -317,7 +336,8 @@ export class MediaRepository extends BaseRepository<MediaDto> {
             width: validated.dimensions.width,
             height: validated.dimensions.height,
             alt: finalAlt,
-            createdAt
+            createdAt,
+            updatedAt: createdAt
           })
           .returning();
 
@@ -346,7 +366,7 @@ export class MediaRepository extends BaseRepository<MediaDto> {
     }
     const [updated] = await db
       .update(media)
-      .set({ alt })
+      .set({ alt, updatedAt: new Date() })
       .where(eq(media.id, id))
       .returning();
     if (!updated) {
@@ -379,16 +399,22 @@ export class MediaRepository extends BaseRepository<MediaDto> {
       throw new MediaError(404, "Media not found", "NOT_FOUND");
     }
 
-    await db.transaction(async (tx) => {
+    const updatedRow = await db.transaction(async (tx) => {
       await tx.delete(media_terms).where(eq(media_terms.mediaId, id));
       if (uniqueTermIds.length > 0) {
         await tx
           .insert(media_terms)
           .values(uniqueTermIds.map((termId) => ({ mediaId: id, termId })));
       }
+      const [row] = await tx
+        .update(media)
+        .set({ updatedAt: new Date() })
+        .where(eq(media.id, id))
+        .returning();
+      return row;
     });
 
-    return toMediaDto(existing, uniqueTermIds);
+    return toMediaDto(updatedRow, uniqueTermIds);
   }
 
   async deleteMedia(id: string, actorId: string): Promise<{ deleted: true; id: string }> {

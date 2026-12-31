@@ -69,7 +69,8 @@ CREATE TABLE media (
   width          int,
   height         int,
   alt            text NOT NULL,
-  created_at     timestamptz NOT NULL
+  created_at     timestamptz NOT NULL,
+  updated_at     timestamptz NOT NULL
 );
 
 CREATE TABLE terms (
