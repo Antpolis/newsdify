@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { isAdminOrEditor } from "../auth";
+import AsyncEntityPicker, { type EntityPickerItem } from "../components/AsyncEntityPicker.vue";
 import PaginationBar from "../components/PaginationBar.vue";
 import { metaState } from "../meta";
 import { getEnabledTermEditorPanels } from "../modules";
@@ -21,7 +22,9 @@ interface TermItem {
 interface MediaItem {
   id: string;
   path: string;
+  url?: string;
   alt: string;
+  mimeType?: string;
 }
 
 interface PaginationMeta {
@@ -68,7 +71,6 @@ const pagination = ref<PaginationMeta>({
   totalPages: 1
 });
 const terms = ref<TermItem[]>([]);
-const allMedia = ref<MediaItem[]>([]);
 const loading = ref(false);
 const error = ref("");
 const success = ref("");
@@ -83,6 +85,56 @@ const coverMediaId = ref("");
 
 const canMutate = computed(() => isAdminOrEditor());
 const termEditorPanels = computed(() => getEnabledTermEditorPanels());
+const excludedParentIds = computed(() => (editingId.value ? [editingId.value] : []));
+
+async function fetchParentTerms(q: string): Promise<EntityPickerItem[]> {
+  const params = new URLSearchParams();
+  params.set("taxonomy", activeTaxonomy.value);
+  params.set("perPage", "20");
+  if (q) params.set("q", q);
+  const res = await apiFetch<{ items: TermItem[] }>(`/api/admin/terms?${params.toString()}`);
+  return (res.items ?? []).map((t) => ({
+    id: t.id,
+    label: t.name,
+    sublabel: t.slug
+  }));
+}
+
+async function hydrateParentTerm(id: string): Promise<EntityPickerItem | null> {
+  try {
+    const t = await apiFetch<TermItem>(`/api/admin/terms/${id}`);
+    return { id: t.id, label: t.name, sublabel: t.slug };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchCoverMedia(q: string): Promise<EntityPickerItem[]> {
+  const params = new URLSearchParams();
+  params.set("perPage", "20");
+  if (q) params.set("q", q);
+  const res = await apiFetch<{ items: MediaItem[] }>(`/api/admin/media?${params.toString()}`);
+  return (res.items ?? []).map((m) => ({
+    id: m.id,
+    label: m.alt || m.path,
+    sublabel: m.mimeType,
+    thumbnailUrl: m.mimeType?.startsWith("image/") ? m.url : undefined
+  }));
+}
+
+async function hydrateCoverMedia(id: string): Promise<EntityPickerItem | null> {
+  try {
+    const m = await apiFetch<MediaItem>(`/api/admin/media/${id}`);
+    return {
+      id: m.id,
+      label: m.alt || m.path,
+      sublabel: m.mimeType,
+      thumbnailUrl: m.mimeType?.startsWith("image/") ? m.url : undefined
+    };
+  } catch {
+    return null;
+  }
+}
 
 function buildRouteQuery(): Record<string, string> {
   const nextQuery: Record<string, string> = {
@@ -104,17 +156,13 @@ async function loadData() {
     params.set("page", String(pagination.value.page));
     params.set("perPage", String(pagination.value.perPage));
 
-    const [termsData, mediaData] = await Promise.all([
-      apiFetch<{ items: TermItem[]; pagination: PaginationMeta }>(
-        `/api/admin/terms?${params.toString()}`
-      ),
-      apiFetch<{ items: MediaItem[] }>("/api/admin/media")
-    ]);
+    const termsData = await apiFetch<{ items: TermItem[]; pagination: PaginationMeta }>(
+      `/api/admin/terms?${params.toString()}`
+    );
     terms.value = termsData.items ?? [];
     if (termsData.pagination) {
       pagination.value = termsData.pagination;
     }
-    allMedia.value = mediaData.items ?? [];
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to load terms";
   } finally {
@@ -298,25 +346,26 @@ onMounted(loadData);
         <div class="form-row">
           <div class="form-group">
             <label for="t-parent">Parent Term</label>
-            <select id="t-parent" v-model="parentId">
-              <option value="">None</option>
-              <option
-                v-for="t in terms.filter((item) => item.id !== editingId)"
-                :key="t.id"
-                :value="t.id"
-              >
-                {{ t.name }}
-              </option>
-            </select>
+            <AsyncEntityPicker
+              v-model="parentId"
+              input-id="t-parent"
+              :fetch-items="fetchParentTerms"
+              :hydrate-item="hydrateParentTerm"
+              :exclude-ids="excludedParentIds"
+              placeholder="Search parent term..."
+              aria-label="Parent Term"
+            />
           </div>
           <div class="form-group">
             <label for="t-cover">Cover Media</label>
-            <select id="t-cover" v-model="coverMediaId">
-              <option value="">None</option>
-              <option v-for="m in allMedia" :key="m.id" :value="m.id">
-                {{ m.alt || m.path }}
-              </option>
-            </select>
+            <AsyncEntityPicker
+              v-model="coverMediaId"
+              input-id="t-cover"
+              :fetch-items="fetchCoverMedia"
+              :hydrate-item="hydrateCoverMedia"
+              placeholder="Search cover media..."
+              aria-label="Cover Media"
+            />
           </div>
         </div>
 

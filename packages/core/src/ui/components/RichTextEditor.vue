@@ -6,7 +6,10 @@ import Link from "@tiptap/extension-link";
 import Image from "@tiptap/extension-image";
 import Underline from "@tiptap/extension-underline";
 
-export interface EditorMediaOption {
+import AsyncEntityPicker, { type EntityPickerItem } from "./AsyncEntityPicker.vue";
+import { apiFetch } from "../api";
+
+interface EditorMediaItem {
   id: string;
   path: string;
   url: string;
@@ -20,13 +23,11 @@ const props = withDefaults(
     mode?: "full" | "compact";
     disabled?: boolean;
     placeholder?: string;
-    mediaItems?: EditorMediaOption[];
   }>(),
   {
     mode: "full",
     disabled: false,
-    placeholder: "",
-    mediaItems: () => []
+    placeholder: ""
   }
 );
 
@@ -37,7 +38,29 @@ const emit = defineEmits<{
 const activeTab = ref<"visual" | "raw">("visual");
 const rawHtml = ref(props.modelValue || "");
 const showMediaPicker = ref(false);
-const selectedMediaUrl = ref("");
+const selectedMediaId = ref("");
+const mediaResultCache = new Map<string, EditorMediaItem>();
+
+function isImageMime(mime: string): boolean {
+  return mime.startsWith("image/");
+}
+
+async function fetchMediaOptions(query: string): Promise<EntityPickerItem[]> {
+  const params = new URLSearchParams();
+  params.set("perPage", "20");
+  if (query) params.set("q", query);
+  const res = await apiFetch<{ items: EditorMediaItem[] }>(`/api/admin/media?${params.toString()}`);
+  const list = res.items ?? [];
+  for (const item of list) {
+    mediaResultCache.set(item.id, item);
+  }
+  return list.map((m) => ({
+    id: m.id,
+    label: m.alt || m.path,
+    sublabel: m.mimeType,
+    thumbnailUrl: isImageMime(m.mimeType) ? m.url : undefined
+  }));
+}
 
 const extensions = [
   StarterKit,
@@ -111,17 +134,18 @@ function setLink() {
 }
 
 function insertSelectedMedia() {
-  if (!editor.value || props.disabled || !selectedMediaUrl.value) return;
-  const item = props.mediaItems.find((m) => m.url === selectedMediaUrl.value);
+  if (!editor.value || props.disabled || !selectedMediaId.value) return;
+  const item = mediaResultCache.get(selectedMediaId.value);
+  if (!item) return;
   editor.value
     .chain()
     .focus()
     .setImage({
-      src: selectedMediaUrl.value,
-      alt: item?.alt || ""
+      src: item.url,
+      alt: item.alt || ""
     })
     .run();
-  selectedMediaUrl.value = "";
+  selectedMediaId.value = "";
   showMediaPicker.value = false;
 }
 
@@ -334,13 +358,15 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-if="mode === 'full' && activeTab === 'visual' && showMediaPicker && !disabled" class="wp-media-bar">
-      <select v-model="selectedMediaUrl" style="max-width: 280px;">
-        <option value="">Choose from Media Library...</option>
-        <option v-for="m in mediaItems" :key="m.id" :value="m.url">
-          {{ m.alt || m.path }}
-        </option>
-      </select>
-      <button type="button" class="btn btn-sm btn-primary" :disabled="!selectedMediaUrl" @click="insertSelectedMedia">
+      <div style="flex: 1; min-width: 220px; max-width: 340px;">
+        <AsyncEntityPicker
+          v-model="selectedMediaId"
+          :fetch-items="fetchMediaOptions"
+          placeholder="Search media library..."
+          aria-label="Search media library"
+        />
+      </div>
+      <button type="button" class="btn btn-sm btn-primary" :disabled="!selectedMediaId" @click="insertSelectedMedia">
         Insert
       </button>
       <button type="button" class="btn btn-sm" @click="insertImageByUrl">
