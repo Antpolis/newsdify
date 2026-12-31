@@ -24,12 +24,13 @@ export interface ContentSavePayload {
 export interface MetadataOption {
   readonly name: string;
   readonly label: string;
+  readonly pluralLabel?: string;
   readonly description?: string;
 }
 
 export const DEFAULT_CONTENT_TYPES: readonly MetadataOption[] = [
-  { name: "article", label: "Article" },
-  { name: "page", label: "Page" }
+  { name: "article", label: "Article", pluralLabel: "Articles" },
+  { name: "page", label: "Page", pluralLabel: "Pages" }
 ];
 
 export const DEFAULT_CONTENT_STATUSES: readonly MetadataOption[] = [

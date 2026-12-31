@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import { onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { canEditContent } from "../auth";
+import PaginationBar from "../components/PaginationBar.vue";
+import { metaState } from "../meta";
 
 interface ContentListItem {
   id: string;
@@ -13,12 +16,66 @@ interface ContentListItem {
   updatedAt: string;
 }
 
+interface PaginationMeta {
+  page: number;
+  perPage: number;
+  total: number;
+  totalPages: number;
+}
+
+const VALID_PER_PAGE = [25, 50, 100];
+
+function parsePositiveInt(value: unknown, fallback: number): number {
+  const num = typeof value === "string" ? Number(value) : NaN;
+  return Number.isInteger(num) && num > 0 ? num : fallback;
+}
+
+function parsePerPage(value: unknown): number {
+  const parsed = parsePositiveInt(value, 25);
+  return VALID_PER_PAGE.includes(parsed) ? parsed : 25;
+}
+
+function formatDate(value?: string): string {
+  if (!value) return "-";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
+}
+
+const route = useRoute();
+const router = useRouter();
 const contents = ref<ContentListItem[]>([]);
-const typeFilter = ref("");
-const statusFilter = ref("");
-const query = ref("");
+const typeFilter = ref(typeof route.query.type === "string" ? route.query.type : "");
+const statusFilter = ref(typeof route.query.status === "string" ? route.query.status : "");
+const query = ref(typeof route.query.q === "string" ? route.query.q : "");
+const pagination = ref<PaginationMeta>({
+  page: parsePositiveInt(route.query.page, 1),
+  perPage: parsePerPage(route.query.perPage),
+  total: 0,
+  totalPages: 1
+});
 const loading = ref(false);
 const error = ref("");
+const syncingRoute = ref(false);
+
+const newContentTo = computed(() =>
+  typeFilter.value ? { path: "/contents/new", query: { type: typeFilter.value } } : "/contents/new"
+);
+
+const pageTitle = computed(() => {
+  if (!typeFilter.value) return "Contents";
+  const match = metaState.contentTypes.find((ct) => ct.name === typeFilter.value);
+  return match ? (match.pluralLabel ?? `${match.label}s`) : "Contents";
+});
+
+function buildRouteQuery(): Record<string, string> {
+  const nextQuery: Record<string, string> = {};
+  if (typeFilter.value) nextQuery.type = typeFilter.value;
+  if (statusFilter.value) nextQuery.status = statusFilter.value;
+  if (query.value.trim()) nextQuery.q = query.value.trim();
+  nextQuery.page = String(pagination.value.page);
+  nextQuery.perPage = String(pagination.value.perPage);
+  return nextQuery;
+}
 
 async function loadContents() {
   loading.value = true;
@@ -28,11 +85,15 @@ async function loadContents() {
     if (typeFilter.value) params.set("type", typeFilter.value);
     if (statusFilter.value) params.set("status", statusFilter.value);
     if (query.value.trim()) params.set("q", query.value.trim());
-    const qs = params.toString();
-    const data = await apiFetch<{ contents: ContentListItem[] }>(
-      `/api/admin/contents${qs ? `?${qs}` : ""}`
+    params.set("page", String(pagination.value.page));
+    params.set("perPage", String(pagination.value.perPage));
+    const data = await apiFetch<{ items: ContentListItem[]; pagination: PaginationMeta }>(
+      `/api/admin/contents?${params.toString()}`
     );
-    contents.value = data.contents ?? [];
+    contents.value = data.items ?? [];
+    if (data.pagination) {
+      pagination.value = data.pagination;
+    }
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to load contents";
   } finally {
@@ -40,12 +101,68 @@ async function loadContents() {
   }
 }
 
+async function syncRouteAndLoad(resetPage = false) {
+  if (resetPage) {
+    pagination.value.page = 1;
+  }
+  syncingRoute.value = true;
+  try {
+    await router.replace({ path: "/contents", query: buildRouteQuery() });
+  } finally {
+    syncingRoute.value = false;
+  }
+  await loadContents();
+}
+
+function onPageChange(nextPage: number) {
+  pagination.value.page = nextPage;
+  syncRouteAndLoad(false);
+}
+
+function onPerPageChange(nextPerPage: number) {
+  pagination.value.perPage = nextPerPage;
+  syncRouteAndLoad(true);
+}
+
+watch(
+  () => route.query,
+  (nextQuery) => {
+    if (syncingRoute.value) return;
+    const nextType = typeof nextQuery.type === "string" ? nextQuery.type : "";
+    const nextStatus = typeof nextQuery.status === "string" ? nextQuery.status : "";
+    const nextQ = typeof nextQuery.q === "string" ? nextQuery.q : "";
+    const nextPage = parsePositiveInt(nextQuery.page, 1);
+    const nextPerPage = parsePerPage(nextQuery.perPage);
+
+    const filterChanged =
+      nextType !== typeFilter.value ||
+      nextStatus !== statusFilter.value ||
+      nextQ !== query.value;
+    const pageChanged =
+      nextPage !== pagination.value.page || nextPerPage !== pagination.value.perPage;
+
+    if (filterChanged || pageChanged) {
+      typeFilter.value = nextType;
+      statusFilter.value = nextStatus;
+      query.value = nextQ;
+      pagination.value.page = filterChanged && nextQuery.page === undefined ? 1 : nextPage;
+      pagination.value.perPage = nextPerPage;
+      loadContents();
+    }
+  }
+);
+
 async function removeContent(item: ContentListItem) {
   if (!window.confirm(`Delete "${item.title}"?`)) return;
   error.value = "";
   try {
     await apiFetch(`/api/admin/contents/${item.id}`, { method: "DELETE" });
-    await loadContents();
+    if (contents.value.length === 1 && pagination.value.page > 1) {
+      pagination.value.page -= 1;
+      await syncRouteAndLoad(false);
+    } else {
+      await loadContents();
+    }
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to delete content";
   }
@@ -57,25 +174,27 @@ onMounted(loadContents);
 <template>
   <div>
     <div class="page-header">
-      <h1>Contents</h1>
-      <router-link to="/contents/new" class="btn btn-primary">New Content</router-link>
+      <h1>{{ pageTitle }}</h1>
+      <router-link :to="newContentTo" class="btn btn-primary">New Content</router-link>
     </div>
 
     <div class="card">
-      <form class="toolbar" @submit.prevent="loadContents">
-        <select v-model="typeFilter" @change="loadContents">
+      <form class="toolbar" @submit.prevent="syncRouteAndLoad(true)">
+        <select v-model="typeFilter" @change="syncRouteAndLoad(true)">
           <option value="">All types</option>
-          <option value="article">Article</option>
-          <option value="page">Page</option>
+          <option v-for="ct in metaState.contentTypes" :key="ct.name" :value="ct.name">
+            {{ ct.label }}
+          </option>
         </select>
 
-        <select v-model="statusFilter" @change="loadContents">
+        <select v-model="statusFilter" @change="syncRouteAndLoad(true)">
           <option value="">All statuses</option>
-          <option value="draft">Draft</option>
-          <option value="published">Published</option>
+          <option v-for="st in metaState.contentStatuses" :key="st.name" :value="st.name">
+            {{ st.label }}
+          </option>
         </select>
 
-        <input v-model="query" type="search" placeholder="Search..." />
+        <input v-model="query" type="search" placeholder="Search..." aria-label="Search contents" />
         <button type="submit" class="btn">Filter</button>
       </form>
 
@@ -91,6 +210,7 @@ onMounted(loadContents);
               <th>Type</th>
               <th>Slug</th>
               <th>Status</th>
+              <th>Updated</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -106,6 +226,7 @@ onMounted(loadContents);
                   {{ item.status }}
                 </span>
               </td>
+              <td class="muted">{{ formatDate(item.updatedAt) }}</td>
               <td>
                 <div class="actions">
                   <router-link :to="`/contents/${item.id}`" class="btn btn-sm">
@@ -125,6 +246,16 @@ onMounted(loadContents);
           </tbody>
         </table>
       </div>
+
+      <PaginationBar
+        :page="pagination.page"
+        :per-page="pagination.perPage"
+        :total="pagination.total"
+        :total-pages="pagination.totalPages"
+        :loading="loading"
+        @update:page="onPageChange"
+        @update:per-page="onPerPageChange"
+      />
     </div>
   </div>
 </template>

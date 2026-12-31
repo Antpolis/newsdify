@@ -3,7 +3,9 @@ import { computed, onMounted, ref } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { authState, canEditContent } from "../auth";
+import AsyncEntityPicker, { type EntityPickerItem } from "../components/AsyncEntityPicker.vue";
 import RichTextEditor from "../components/RichTextEditor.vue";
+import { metaState } from "../meta";
 import { getEnabledContentEditorPanels } from "../modules";
 
 interface UserItem {
@@ -31,10 +33,31 @@ interface MediaItem {
 interface ContentTermLink {
   termId: string;
   isPrimary: boolean;
+  name?: string;
+  taxonomy?: string;
 }
 
 interface ContentMediaLink {
   mediaId: string;
+  role: string;
+  position: number;
+  label?: string;
+}
+
+interface ContentTermApiItem {
+  id?: string;
+  termId?: string;
+  name?: string;
+  taxonomy?: string;
+  isPrimary?: boolean;
+}
+
+interface ContentMediaApiItem {
+  id?: string;
+  mediaId?: string;
+  path?: string;
+  alt?: string;
+  mimeType?: string;
   role: string;
   position: number;
 }
@@ -51,8 +74,8 @@ interface ContentDto {
   authorId: string | null;
   publishedAt: string | null;
   coverMediaId: string | null;
-  terms?: ContentTermLink[];
-  media?: ContentMediaLink[];
+  terms?: ContentTermApiItem[];
+  media?: ContentMediaApiItem[];
 }
 
 function toDateTimeLocal(iso: string | null | undefined): string {
@@ -77,7 +100,13 @@ const router = useRouter();
 const isNew = computed(() => !route.params.id);
 const contentId = computed(() => (route.params.id ? String(route.params.id) : ""));
 
-const type = ref("article");
+const defaultType = computed(() => metaState.contentTypes[0]?.name ?? "article");
+const initialType =
+  typeof route.query.type === "string" &&
+  metaState.contentTypes.some((ct) => ct.name === route.query.type)
+    ? route.query.type
+    : defaultType.value;
+const type = ref(initialType);
 const title = ref("");
 const slug = ref("");
 const excerpt = ref("");
@@ -90,15 +119,23 @@ const publishedAtInput = ref("");
 const originalPublishedAt = ref<string | null>(null);
 const originalPublishedAtInput = ref("");
 
-const allTerms = ref<TermItem[]>([]);
-const allMedia = ref<MediaItem[]>([]);
-const allUsers = ref<UserItem[]>([]);
 const linkedTerms = ref<ContentTermLink[]>([]);
 const linkedMedia = ref<ContentMediaLink[]>([]);
+const pickedTermIds = computed<string[]>({
+  get: () => linkedTerms.value.map((t) => t.termId),
+  set: (ids) => {
+    const existingMap = new Map(linkedTerms.value.map((t) => [t.termId, t]));
+    linkedTerms.value = ids.map(
+      (id) => existingMap.get(id) ?? { termId: id, isPrimary: false }
+    );
+  }
+});
 
 const newMediaId = ref("");
 const newMediaRole = ref("inline");
 const newMediaPosition = ref(0);
+const newMediaItem = ref<EntityPickerItem | null>(null);
+const mediaLabelCache = ref<Record<string, string>>({});
 
 const loading = ref(false);
 const saving = ref(false);
@@ -109,29 +146,115 @@ const isAdmin = computed(() => authState.user?.role === "admin");
 const readOnly = computed(() => !isNew.value && !canEditContent(authorId.value));
 const contentEditorPanels = computed(() => getEnabledContentEditorPanels());
 
-function isTermSelected(termId: string): boolean {
-  return linkedTerms.value.some((t) => t.termId === termId);
+const initialTermItems = computed<EntityPickerItem[]>(() =>
+  linkedTerms.value
+    .filter((t) => t.name)
+    .map((t) => ({ id: t.termId, label: t.name!, sublabel: t.taxonomy }))
+);
+
+function isImageMime(mime: string): boolean {
+  return mime.startsWith("image/");
 }
 
-function isPrimaryTerm(termId: string): boolean {
-  return linkedTerms.value.some((t) => t.termId === termId && t.isPrimary);
+function toMediaPickerItem(m: MediaItem): EntityPickerItem {
+  return {
+    id: m.id,
+    label: m.alt || m.path,
+    sublabel: m.mimeType,
+    thumbnailUrl: isImageMime(m.mimeType) ? m.url : undefined
+  };
 }
 
-function toggleTerm(termId: string) {
-  if (isTermSelected(termId)) {
-    linkedTerms.value = linkedTerms.value.filter((t) => t.termId !== termId);
-  } else {
-    linkedTerms.value.push({ termId, isPrimary: false });
+async function fetchUsers(q: string): Promise<EntityPickerItem[]> {
+  const params = new URLSearchParams();
+  params.set("perPage", "20");
+  if (q) params.set("q", q);
+  const res = await apiFetch<{ items: UserItem[] }>(`/api/admin/users?${params.toString()}`);
+  return (res.items ?? []).map((u) => ({
+    id: u.id,
+    label: u.name,
+    sublabel: u.email
+  }));
+}
+
+async function hydrateUser(id: string): Promise<EntityPickerItem | null> {
+  try {
+    const u = await apiFetch<UserItem>(`/api/admin/users/${id}`);
+    return { id: u.id, label: u.name, sublabel: u.email };
+  } catch {
+    return null;
   }
+}
+
+async function fetchMedia(q: string): Promise<EntityPickerItem[]> {
+  const params = new URLSearchParams();
+  params.set("perPage", "20");
+  if (q) params.set("q", q);
+  const res = await apiFetch<{ items: MediaItem[] }>(`/api/admin/media?${params.toString()}`);
+  return (res.items ?? []).map(toMediaPickerItem);
+}
+
+async function hydrateMedia(id: string): Promise<EntityPickerItem | null> {
+  try {
+    const m = await apiFetch<MediaItem>(`/api/admin/media/${id}`);
+    const item = toMediaPickerItem(m);
+    mediaLabelCache.value = { ...mediaLabelCache.value, [m.id]: item.label };
+    return item;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchTerms(q: string): Promise<EntityPickerItem[]> {
+  const params = new URLSearchParams();
+  params.set("perPage", "20");
+  if (q) params.set("q", q);
+  const res = await apiFetch<{ items: TermItem[] }>(`/api/admin/terms?${params.toString()}`);
+  return (res.items ?? []).map((t) => ({
+    id: t.id,
+    label: t.name,
+    sublabel: t.taxonomy
+  }));
+}
+
+async function hydrateTerm(id: string): Promise<EntityPickerItem | null> {
+  try {
+    const t = await apiFetch<TermItem>(`/api/admin/terms/${id}`);
+    return { id: t.id, label: t.name, sublabel: t.taxonomy };
+  } catch {
+    return null;
+  }
+}
+
+function onSelectTerm(item: EntityPickerItem) {
+  const existing = linkedTerms.value.find((t) => t.termId === item.id);
+  if (existing) {
+    existing.name = item.label;
+    existing.taxonomy = item.sublabel;
+  } else {
+    linkedTerms.value.push({
+      termId: item.id,
+      isPrimary: false,
+      name: item.label,
+      taxonomy: item.sublabel
+    });
+  }
+}
+
+function removeLinkedTerm(termId: string) {
+  linkedTerms.value = linkedTerms.value.filter((t) => t.termId !== termId);
 }
 
 function togglePrimaryTerm(termId: string) {
   const existing = linkedTerms.value.find((t) => t.termId === termId);
-  if (!existing) {
-    linkedTerms.value.push({ termId, isPrimary: true });
-  } else {
+  if (existing) {
     existing.isPrimary = !existing.isPrimary;
   }
+}
+
+function onSelectNewMedia(item: EntityPickerItem) {
+  newMediaItem.value = item;
+  mediaLabelCache.value = { ...mediaLabelCache.value, [item.id]: item.label };
 }
 
 function addMediaLink() {
@@ -139,9 +262,11 @@ function addMediaLink() {
   linkedMedia.value.push({
     mediaId: newMediaId.value,
     role: newMediaRole.value.trim() || "inline",
-    position: Number(newMediaPosition.value) || 0
+    position: Number(newMediaPosition.value) || 0,
+    label: newMediaItem.value?.label || mediaLabelCache.value[newMediaId.value]
   });
   newMediaId.value = "";
+  newMediaItem.value = null;
   newMediaPosition.value = linkedMedia.value.length;
 }
 
@@ -149,30 +274,8 @@ function removeMediaLink(index: number) {
   linkedMedia.value.splice(index, 1);
 }
 
-function mediaLabel(id: string): string {
-  const item = allMedia.value.find((m) => m.id === id);
-  return item ? `${item.alt || item.path} (${item.mimeType})` : id;
-}
-
-async function loadOptions() {
-  const [termsData, mediaData] = await Promise.all([
-    apiFetch<{ terms: TermItem[] }>("/api/admin/terms"),
-    apiFetch<{ items: MediaItem[] }>("/api/admin/media")
-  ]);
-  allTerms.value = termsData.terms ?? [];
-  allMedia.value = mediaData.items ?? [];
-
-  if (isAdmin.value) {
-    try {
-      const usersData = await apiFetch<{ users: UserItem[] }>("/api/admin/users");
-      allUsers.value = usersData.users ?? [];
-    } catch (err) {
-      if (!(err instanceof ApiError && err.status === 403)) {
-        throw err;
-      }
-      allUsers.value = [];
-    }
-  }
+function mediaLabel(link: ContentMediaLink): string {
+  return link.label || mediaLabelCache.value[link.mediaId] || link.mediaId;
 }
 
 async function loadContent() {
@@ -196,15 +299,29 @@ async function loadContent() {
   publishedAtInput.value = toDateTimeLocal(record.publishedAt);
   originalPublishedAtInput.value = publishedAtInput.value;
   coverMediaId.value = record.coverMediaId ?? "";
-  linkedTerms.value = (record.terms ?? []).map((t) => ({
-    termId: t.termId,
-    isPrimary: Boolean(t.isPrimary)
-  }));
-  linkedMedia.value = (record.media ?? []).map((m) => ({
-    mediaId: m.mediaId,
-    role: m.role,
-    position: m.position
-  }));
+  linkedTerms.value = (record.terms ?? [])
+    .map((t) => ({
+      termId: t.id ?? t.termId ?? "",
+      isPrimary: Boolean(t.isPrimary),
+      name: t.name,
+      taxonomy: t.taxonomy
+    }))
+    .filter((t) => Boolean(t.termId));
+  linkedMedia.value = (record.media ?? [])
+    .map((m) => {
+      const id = m.id ?? m.mediaId ?? "";
+      const label = m.alt || m.path || "";
+      if (id && label) {
+        mediaLabelCache.value = { ...mediaLabelCache.value, [id]: label };
+      }
+      return {
+        mediaId: id,
+        role: m.role,
+        position: m.position,
+        label: label || undefined
+      };
+    })
+    .filter((m) => Boolean(m.mediaId));
 }
 
 async function save() {
@@ -228,8 +345,12 @@ async function save() {
     status: status.value,
     publishedAt: resolvedPublishedAt,
     coverMediaId: coverMediaId.value || null,
-    terms: linkedTerms.value,
-    media: linkedMedia.value
+    terms: linkedTerms.value.map((t) => ({ termId: t.termId, isPrimary: t.isPrimary })),
+    media: linkedMedia.value.map((m) => ({
+      mediaId: m.mediaId,
+      role: m.role,
+      position: m.position
+    }))
   };
 
   if (isAdmin.value) {
@@ -266,7 +387,6 @@ onMounted(async () => {
   loading.value = true;
   error.value = "";
   try {
-    await loadOptions();
     await loadContent();
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to load editor";
@@ -306,15 +426,17 @@ onMounted(async () => {
         <div class="form-group">
           <label for="c-type">Type</label>
           <select id="c-type" v-model="type" :disabled="readOnly">
-            <option value="article">Article</option>
-            <option value="page">Page</option>
+            <option v-for="ct in metaState.contentTypes" :key="ct.name" :value="ct.name">
+              {{ ct.label }}
+            </option>
           </select>
         </div>
         <div class="form-group">
           <label for="c-status">Status</label>
           <select id="c-status" v-model="status" :disabled="readOnly">
-            <option value="draft">Draft</option>
-            <option value="published">Published</option>
+            <option v-for="st in metaState.contentStatuses" :key="st.name" :value="st.name">
+              {{ st.label }}
+            </option>
           </select>
         </div>
       </div>
@@ -341,17 +463,16 @@ onMounted(async () => {
         </div>
         <div class="form-group">
           <label for="c-author">Author</label>
-          <select
+          <AsyncEntityPicker
             v-if="isAdmin"
-            id="c-author"
             v-model="selectedAuthorId"
+            input-id="c-author"
+            :fetch-items="fetchUsers"
+            :hydrate-item="hydrateUser"
             :disabled="readOnly"
-          >
-            <option value="">Unassigned</option>
-            <option v-for="u in allUsers" :key="u.id" :value="u.id">
-              {{ u.name }} ({{ u.email }})
-            </option>
-          </select>
+            placeholder="Search author..."
+            aria-label="Author"
+          />
           <input
             v-else
             id="c-author"
@@ -373,54 +494,71 @@ onMounted(async () => {
           v-model="bodyHtml"
           mode="full"
           :disabled="readOnly"
-          :media-items="allMedia"
         />
       </div>
 
       <div class="form-group">
         <label for="c-cover">Cover Media</label>
-        <select id="c-cover" v-model="coverMediaId" :disabled="readOnly">
-          <option value="">None</option>
-          <option v-for="m in allMedia" :key="m.id" :value="m.id">
-            {{ m.alt || m.path }} ({{ m.mimeType }})
-          </option>
-        </select>
+        <AsyncEntityPicker
+          v-model="coverMediaId"
+          input-id="c-cover"
+          :fetch-items="fetchMedia"
+          :hydrate-item="hydrateMedia"
+          :disabled="readOnly"
+          placeholder="Search cover media..."
+          aria-label="Cover Media"
+        />
       </div>
 
       <div class="form-group">
-        <label>Linked Terms</label>
-        <div v-if="allTerms.length === 0" class="muted">No terms available yet.</div>
-        <div v-else class="table-wrap">
+        <label for="c-terms">Linked Terms</label>
+        <AsyncEntityPicker
+          v-if="!readOnly"
+          v-model:model-values="pickedTermIds"
+          input-id="c-terms"
+          multiple
+          :fetch-items="fetchTerms"
+          :hydrate-item="hydrateTerm"
+          :initial-items="initialTermItems"
+          placeholder="Search terms to link..."
+          aria-label="Linked Terms"
+          @select="onSelectTerm"
+          @remove="removeLinkedTerm"
+        />
+        <div v-if="linkedTerms.length === 0" class="muted" style="margin-top: 0.4rem;">
+          No terms linked.
+        </div>
+        <div v-else class="table-wrap" style="margin-top: 0.5rem;">
           <table>
             <thead>
               <tr>
-                <th>Link</th>
                 <th>Name</th>
                 <th>Taxonomy</th>
                 <th>Primary</th>
+                <th v-if="!readOnly">Action</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="term in allTerms" :key="term.id">
+              <tr v-for="term in linkedTerms" :key="term.termId">
+                <td>{{ term.name || term.termId }}</td>
+                <td class="muted">{{ term.taxonomy || "-" }}</td>
                 <td>
                   <input
                     type="checkbox"
                     style="width: auto;"
-                    :checked="isTermSelected(term.id)"
+                    :checked="term.isPrimary"
                     :disabled="readOnly"
-                    @change="toggleTerm(term.id)"
+                    @change="togglePrimaryTerm(term.termId)"
                   />
                 </td>
-                <td>{{ term.name }}</td>
-                <td class="muted">{{ term.taxonomy }}</td>
-                <td>
-                  <input
-                    type="checkbox"
-                    style="width: auto;"
-                    :checked="isPrimaryTerm(term.id)"
-                    :disabled="readOnly || !isTermSelected(term.id)"
-                    @change="togglePrimaryTerm(term.id)"
-                  />
+                <td v-if="!readOnly">
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-danger"
+                    @click="removeLinkedTerm(term.termId)"
+                  >
+                    Remove
+                  </button>
                 </td>
               </tr>
             </tbody>
@@ -431,15 +569,19 @@ onMounted(async () => {
       <div class="form-group">
         <label>Linked Media</label>
         <div v-if="!readOnly" class="toolbar">
-          <select v-model="newMediaId">
-            <option value="">Select media...</option>
-            <option v-for="m in allMedia" :key="m.id" :value="m.id">
-              {{ m.alt || m.path }}
-            </option>
-          </select>
+          <div style="flex: 1; min-width: 220px;">
+            <AsyncEntityPicker
+              v-model="newMediaId"
+              :fetch-items="fetchMedia"
+              :hydrate-item="hydrateMedia"
+              placeholder="Search media to link..."
+              aria-label="Linked Media"
+              @select="onSelectNewMedia"
+            />
+          </div>
           <input v-model="newMediaRole" type="text" placeholder="role (e.g. inline)" style="max-width: 160px;" />
           <input v-model.number="newMediaPosition" type="number" min="0" style="max-width: 100px;" />
-          <button type="button" class="btn" @click="addMediaLink">Add Media</button>
+          <button type="button" class="btn" :disabled="!newMediaId" @click="addMediaLink">Add Media</button>
         </div>
 
         <div v-if="linkedMedia.length === 0" class="muted">No linked media.</div>
@@ -455,7 +597,7 @@ onMounted(async () => {
             </thead>
             <tbody>
               <tr v-for="(link, idx) in linkedMedia" :key="`${link.mediaId}-${link.role}-${idx}`">
-                <td>{{ mediaLabel(link.mediaId) }}</td>
+                <td>{{ mediaLabel(link) }}</td>
                 <td>{{ link.role }}</td>
                 <td>{{ link.position }}</td>
                 <td v-if="!readOnly">

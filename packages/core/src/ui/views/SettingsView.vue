@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from "vue";
 import { apiFetch, ApiError } from "../api";
 import { authState } from "../auth";
+import AsyncEntityPicker, { type EntityPickerItem } from "../components/AsyncEntityPicker.vue";
 import {
   getEnabledSettingsPanels,
   loadModules,
@@ -31,7 +32,28 @@ const message = ref<string | null>(null);
 const siteName = ref("");
 const siteDescription = ref("");
 const homePageId = ref("");
-const pages = ref<PageSummary[]>([]);
+
+async function fetchPages(q: string): Promise<EntityPickerItem[]> {
+  const params = new URLSearchParams();
+  params.set("type", "page");
+  params.set("perPage", "20");
+  if (q) params.set("q", q);
+  const res = await apiFetch<{ items: PageSummary[] }>(`/api/admin/contents?${params.toString()}`);
+  return (res.items ?? []).map((p) => ({
+    id: p.id,
+    label: p.title,
+    sublabel: p.status
+  }));
+}
+
+async function hydratePage(id: string): Promise<EntityPickerItem | null> {
+  try {
+    const p = await apiFetch<PageSummary>(`/api/admin/contents/${id}`);
+    return { id: p.id, label: p.title, sublabel: p.status };
+  } catch {
+    return null;
+  }
+}
 
 const moduleError = ref<string | null>(null);
 const moduleMessage = ref<string | null>(null);
@@ -74,16 +96,10 @@ async function loadData() {
   loading.value = true;
   error.value = null;
   try {
-    const [settings, contentsRes] = await Promise.all([
-      apiFetch<SiteSettings>("/api/admin/settings"),
-      apiFetch<{ contents?: PageSummary[]; items?: PageSummary[] }>(
-        "/api/admin/contents?type=page&limit=100"
-      )
-    ]);
+    const settings = await apiFetch<SiteSettings>("/api/admin/settings");
     siteName.value = settings.siteName ?? "";
     siteDescription.value = settings.siteDescription ?? "";
     homePageId.value = settings.homePageId ?? "";
-    pages.value = contentsRes.contents ?? contentsRes.items ?? [];
     await loadModules();
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to load settings";
@@ -141,15 +157,17 @@ onMounted(loadData);
         <textarea v-model="siteDescription" rows="3" placeholder="Short tagline or description" />
       </label>
 
-      <label class="field">
-        <span>Home Page</span>
-        <select v-model="homePageId">
-          <option value="">Default (recent articles feed)</option>
-          <option v-for="page in pages" :key="page.id" :value="page.id">
-            {{ page.title }} ({{ page.status }})
-          </option>
-        </select>
-      </label>
+      <div class="field">
+        <label for="s-home-page">Home Page</label>
+        <AsyncEntityPicker
+          v-model="homePageId"
+          input-id="s-home-page"
+          :fetch-items="fetchPages"
+          :hydrate-item="hydratePage"
+          placeholder="Search page (leave empty for recent articles feed)..."
+          aria-label="Home Page"
+        />
+      </div>
 
       <div class="actions">
         <button type="submit" class="btn btn-primary" :disabled="saving">

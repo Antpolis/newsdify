@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { isAdminOrEditor } from "../auth";
+import AsyncEntityPicker, { type EntityPickerItem } from "../components/AsyncEntityPicker.vue";
+import PaginationBar from "../components/PaginationBar.vue";
+
+interface MediaTermSummary {
+  id: string;
+  taxonomy: string;
+  slug: string;
+  name: string;
+}
 
 interface MediaItem {
   id: string;
@@ -12,7 +22,9 @@ interface MediaItem {
   width: number | null;
   height: number | null;
   alt: string;
+  updatedAt?: string;
   termIds?: string[];
+  terms?: MediaTermSummary[];
 }
 
 interface TermItem {
@@ -21,12 +33,46 @@ interface TermItem {
   taxonomy: string;
 }
 
+interface PaginationMeta {
+  page: number;
+  perPage: number;
+  total: number;
+  totalPages: number;
+}
+
+const VALID_PER_PAGE = [25, 50, 100];
+
+function parsePositiveInt(value: unknown, fallback: number): number {
+  const num = typeof value === "string" ? Number(value) : NaN;
+  return Number.isInteger(num) && num > 0 ? num : fallback;
+}
+
+function parsePerPage(value: unknown): number {
+  const parsed = parsePositiveInt(value, 25);
+  return VALID_PER_PAGE.includes(parsed) ? parsed : 25;
+}
+
+function formatDate(value?: string): string {
+  if (!value) return "";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
+}
+
+const route = useRoute();
+const router = useRouter();
 const items = ref<MediaItem[]>([]);
-const allTerms = ref<TermItem[]>([]);
+const query = ref(typeof route.query.q === "string" ? route.query.q : "");
+const pagination = ref<PaginationMeta>({
+  page: parsePositiveInt(route.query.page, 1),
+  perPage: parsePerPage(route.query.perPage),
+  total: 0,
+  totalPages: 1
+});
 const loading = ref(false);
 const uploading = ref(false);
 const error = ref("");
 const success = ref("");
+const syncingRoute = ref(false);
 
 const selectedFile = ref<File | null>(null);
 const uploadAlt = ref("");
@@ -35,6 +81,35 @@ const altDrafts = ref<Record<string, string>>({});
 const termDrafts = ref<Record<string, string[]>>({});
 
 const canMutate = computed(() => isAdminOrEditor());
+
+function toTermPickerItems(terms?: MediaTermSummary[]): EntityPickerItem[] {
+  return (terms ?? []).map((t) => ({
+    id: t.id,
+    label: t.name,
+    sublabel: t.taxonomy
+  }));
+}
+
+async function fetchTerms(q: string): Promise<EntityPickerItem[]> {
+  const params = new URLSearchParams();
+  params.set("perPage", "20");
+  if (q) params.set("q", q);
+  const res = await apiFetch<{ items: TermItem[] }>(`/api/admin/terms?${params.toString()}`);
+  return (res.items ?? []).map((t) => ({
+    id: t.id,
+    label: t.name,
+    sublabel: t.taxonomy
+  }));
+}
+
+async function hydrateTerm(id: string): Promise<EntityPickerItem | null> {
+  try {
+    const t = await apiFetch<TermItem>(`/api/admin/terms/${id}`);
+    return { id: t.id, label: t.name, sublabel: t.taxonomy };
+  } catch {
+    return null;
+  }
+}
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -46,16 +121,31 @@ function isImage(mime: string): boolean {
   return mime.startsWith("image/");
 }
 
+function buildRouteQuery(): Record<string, string> {
+  const nextQuery: Record<string, string> = {
+    page: String(pagination.value.page),
+    perPage: String(pagination.value.perPage)
+  };
+  if (query.value.trim()) nextQuery.q = query.value.trim();
+  return nextQuery;
+}
+
 async function loadData() {
   loading.value = true;
   error.value = "";
   try {
-    const [mediaData, termsData] = await Promise.all([
-      apiFetch<{ items: MediaItem[] }>("/api/admin/media"),
-      apiFetch<{ terms: TermItem[] }>("/api/admin/terms")
-    ]);
+    const params = new URLSearchParams();
+    if (query.value.trim()) params.set("q", query.value.trim());
+    params.set("page", String(pagination.value.page));
+    params.set("perPage", String(pagination.value.perPage));
+
+    const mediaData = await apiFetch<{ items: MediaItem[]; pagination: PaginationMeta }>(
+      `/api/admin/media?${params.toString()}`
+    );
     items.value = mediaData.items ?? [];
-    allTerms.value = termsData.terms ?? [];
+    if (mediaData.pagination) {
+      pagination.value = mediaData.pagination;
+    }
     for (const item of items.value) {
       altDrafts.value[item.id] = item.alt ?? "";
       termDrafts.value[item.id] = [...(item.termIds ?? [])];
@@ -66,6 +156,50 @@ async function loadData() {
     loading.value = false;
   }
 }
+
+async function syncRouteAndLoad(resetPage = false) {
+  if (resetPage) {
+    pagination.value.page = 1;
+  }
+  syncingRoute.value = true;
+  try {
+    await router.replace({ path: "/media", query: buildRouteQuery() });
+  } finally {
+    syncingRoute.value = false;
+  }
+  await loadData();
+}
+
+function onPageChange(nextPage: number) {
+  pagination.value.page = nextPage;
+  syncRouteAndLoad(false);
+}
+
+function onPerPageChange(nextPerPage: number) {
+  pagination.value.perPage = nextPerPage;
+  syncRouteAndLoad(true);
+}
+
+watch(
+  () => route.query,
+  (nextQuery) => {
+    if (syncingRoute.value) return;
+    const nextQ = typeof nextQuery.q === "string" ? nextQuery.q : "";
+    const nextPage = parsePositiveInt(nextQuery.page, 1);
+    const nextPerPage = parsePerPage(nextQuery.perPage);
+
+    const filterChanged = nextQ !== query.value;
+    const pageChanged =
+      nextPage !== pagination.value.page || nextPerPage !== pagination.value.perPage;
+
+    if (filterChanged || pageChanged) {
+      query.value = nextQ;
+      pagination.value.page = filterChanged && nextQuery.page === undefined ? 1 : nextPage;
+      pagination.value.perPage = nextPerPage;
+      loadData();
+    }
+  }
+);
 
 function onFileChange(event: Event) {
   const input = event.target as HTMLInputElement;
@@ -129,15 +263,6 @@ async function saveTerms(id: string) {
   }
 }
 
-function toggleDraftTerm(mediaId: string, termId: string) {
-  const list = termDrafts.value[mediaId] ?? [];
-  if (list.includes(termId)) {
-    termDrafts.value[mediaId] = list.filter((id) => id !== termId);
-  } else {
-    termDrafts.value[mediaId] = [...list, termId];
-  }
-}
-
 async function removeMedia(item: MediaItem) {
   if (!canMutate.value) return;
   if (!window.confirm(`Delete media "${item.alt || item.path}"?`)) return;
@@ -146,7 +271,12 @@ async function removeMedia(item: MediaItem) {
   try {
     await apiFetch(`/api/admin/media/${item.id}`, { method: "DELETE" });
     success.value = "Media deleted.";
-    await loadData();
+    if (items.value.length === 1 && pagination.value.page > 1) {
+      pagination.value.page -= 1;
+      await syncRouteAndLoad(false);
+    } else {
+      await loadData();
+    }
   } catch (err) {
     if (err instanceof ApiError && err.status === 409 && err.code === "MEDIA_IN_USE") {
       error.value = "Cannot delete: this media item is currently referenced by content (MEDIA_IN_USE).";
@@ -182,14 +312,17 @@ onMounted(loadData);
           </div>
         </div>
 
-        <div v-if="allTerms.length > 0" class="form-group">
-          <label>Attach Terms (optional)</label>
-          <div class="checkbox-list">
-            <label v-for="t in allTerms" :key="t.id" class="checkbox-item">
-              <input v-model="uploadTermIds" type="checkbox" :value="t.id" />
-              <span>{{ t.name }} ({{ t.taxonomy }})</span>
-            </label>
-          </div>
+        <div class="form-group">
+          <label for="m-upload-terms">Attach Terms (optional)</label>
+          <AsyncEntityPicker
+            v-model:model-values="uploadTermIds"
+            input-id="m-upload-terms"
+            multiple
+            :fetch-items="fetchTerms"
+            :hydrate-item="hydrateTerm"
+            placeholder="Search terms to attach..."
+            aria-label="Attach Terms"
+          />
         </div>
 
         <button type="submit" class="btn btn-primary" :disabled="uploading || !selectedFile">
@@ -198,9 +331,14 @@ onMounted(loadData);
       </form>
     </section>
 
-    <section>
+    <section class="card">
+      <form class="toolbar" @submit.prevent="syncRouteAndLoad(true)">
+        <input v-model="query" type="search" placeholder="Search media..." aria-label="Search media" />
+        <button type="submit" class="btn">Search</button>
+      </form>
+
       <div v-if="loading" class="muted">Loading media...</div>
-      <div v-else-if="items.length === 0" class="card muted">No media uploaded yet.</div>
+      <div v-else-if="items.length === 0" class="muted">No media found.</div>
       <div v-else class="media-grid">
         <article v-for="item in items" :key="item.id" class="card" style="margin-bottom: 0;">
           <img
@@ -214,35 +352,40 @@ onMounted(loadData);
           <p class="muted" style="margin: 0.5rem 0;">
             {{ formatSize(item.sizeBytes) }}
             <span v-if="item.width && item.height"> · {{ item.width }}×{{ item.height }}</span>
+            <span v-if="item.updatedAt"> · Updated {{ formatDate(item.updatedAt) }}</span>
           </p>
+
+          <div v-if="item.terms && item.terms.length > 0" class="media-term-chips" style="display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.5rem;">
+            <span
+              v-for="t in item.terms"
+              :key="t.id"
+              class="badge badge-draft"
+            >
+              {{ t.name }}
+            </span>
+          </div>
 
           <div class="form-group">
             <label>Alt Text</label>
             <input v-model="altDrafts[item.id]" type="text" :disabled="!canMutate" />
           </div>
 
-          <div v-if="canMutate && allTerms.length > 0" class="form-group">
+          <div v-if="canMutate" class="form-group">
             <label>Terms</label>
-            <div class="checkbox-list">
-              <label v-for="t in allTerms" :key="t.id" class="checkbox-item">
-                <input
-                  type="checkbox"
-                  :checked="(termDrafts[item.id] ?? []).includes(t.id)"
-                  @change="toggleDraftTerm(item.id, t.id)"
-                />
-                <span>{{ t.name }}</span>
-              </label>
-            </div>
+            <AsyncEntityPicker
+              v-model:model-values="termDrafts[item.id]"
+              multiple
+              :fetch-items="fetchTerms"
+              :hydrate-item="hydrateTerm"
+              :initial-items="toTermPickerItems(item.terms)"
+              placeholder="Search terms..."
+              aria-label="Media terms"
+            />
           </div>
 
           <div v-if="canMutate" class="actions">
             <button type="button" class="btn btn-sm" @click="saveAlt(item.id)">Save Alt</button>
-            <button
-              v-if="allTerms.length > 0"
-              type="button"
-              class="btn btn-sm"
-              @click="saveTerms(item.id)"
-            >
+            <button type="button" class="btn btn-sm" @click="saveTerms(item.id)">
               Save Terms
             </button>
             <button type="button" class="btn btn-sm btn-danger" @click="removeMedia(item)">
@@ -251,6 +394,16 @@ onMounted(loadData);
           </div>
         </article>
       </div>
+
+      <PaginationBar
+        :page="pagination.page"
+        :per-page="pagination.perPage"
+        :total="pagination.total"
+        :total-pages="pagination.totalPages"
+        :loading="loading"
+        @update:page="onPageChange"
+        @update:per-page="onPerPageChange"
+      />
     </section>
   </div>
 </template>

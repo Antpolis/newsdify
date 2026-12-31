@@ -1,7 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, inArray, or, sql, type SQL } from "drizzle-orm";
 import { Inject, Service } from "@tsed/di";
 import { NEWSDIFY_DB, type NewsdifyDatabase } from "../db/client.ts";
+import {
+  buildPaginationMeta,
+  parsePaginationQuery,
+  type PaginatedResult
+} from "../ulti/pagination.ulti.ts";
 import { ContentEventHook } from "../hooks/event/content-event.hook.ts";
 import { ContentFilterHook } from "../hooks/filter/content-filter.hook.ts";
 import { BaseRepository } from "./base.repo.ts";
@@ -13,11 +18,14 @@ import {
   CONTENT_BODY_HTML_FILTER,
   CONTENT_CREATED_EVENT,
   CONTENT_DELETED_EVENT,
+  CONTENT_STATUSES_FILTER,
+  CONTENT_TYPES_FILTER,
   CONTENT_UPDATED_EVENT,
   type ContentBodyHtmlPayload,
   type ContentDeletedEventPayload,
   type ContentMutationEventPayload,
-  type ContentSavePayload
+  type ContentSavePayload,
+  type MetadataOption
 } from "../hooks/index.js";
 import { validate as isUuid } from "uuid";
 import {
@@ -62,6 +70,8 @@ export interface ListContentsQuery {
   status?: string;
   termId?: string;
   q?: string;
+  page?: number | string;
+  perPage?: number | string;
 }
 
 export interface CreateContentInput {
@@ -185,10 +195,32 @@ export class ContentService extends BaseRepository<ContentDto> {
   constructor(
     @Inject(NEWSDIFY_DB) db: NewsdifyDatabase,
     @Inject(ContentEventHook) private readonly contentEventHook?: ContentEventHook,
-    @Inject(ContentFilterHook) private readonly contentFilterHook?: ContentFilterHook
+    @Inject(ContentFilterHook) private readonly contentFilterHook?: ContentFilterHook,
+    deps?: Pick<ContentServiceDeps, "applyFilters" | "emitEvent">
   ) {
     super();
     this.db = db;
+    this.applyFilters = deps?.applyFilters;
+    this.emitEvent = deps?.emitEvent;
+  }
+
+  private async getValidTypes(): Promise<MetadataOption[]> {
+    if (this.applyFilters) {
+      return this.applyFilters<MetadataOption[]>(CONTENT_TYPES_FILTER, [...DEFAULT_CONTENT_TYPES]);
+    }
+    return this.contentFilterHook ? this.contentFilterHook.getTypes() : [...DEFAULT_CONTENT_TYPES];
+  }
+
+  private async getValidStatuses(): Promise<MetadataOption[]> {
+    if (this.applyFilters) {
+      return this.applyFilters<MetadataOption[]>(
+        CONTENT_STATUSES_FILTER,
+        [...DEFAULT_CONTENT_STATUSES]
+      );
+    }
+    return this.contentFilterHook
+      ? this.contentFilterHook.getStatuses()
+      : [...DEFAULT_CONTENT_STATUSES];
   }
 
   override getById(id: string): Promise<ContentDto | null> {
@@ -392,7 +424,8 @@ export class ContentService extends BaseRepository<ContentDto> {
     }
   }
 
-  async listContents(query: ListContentsQuery = {}): Promise<ContentDto[]> {
+  async listContents(query: ListContentsQuery = {}): Promise<PaginatedResult<ContentDto>> {
+    const { page, perPage, offset } = parsePaginationQuery(query);
     const conditions: SQL[] = [];
 
     if (query.type) {
@@ -417,21 +450,37 @@ export class ContentService extends BaseRepository<ContentDto> {
         .where(eq(content_terms.termId, query.termId));
       const ids = termContentRows.map((r) => r.contentId);
       if (ids.length === 0) {
-        return [];
+        return { items: [], pagination: buildPaginationMeta(page, perPage, 0) };
       }
       conditions.push(inArray(contents.id, ids));
     }
     if (query.q && query.q.trim()) {
       const search = query.q.trim();
-      conditions.push(sql`${contents.searchVector} @@ plainto_tsquery('simple', ${search})`);
+      const pattern = `%${search}%`;
+      const qCondition = or(
+        sql`${contents.searchVector} @@ plainto_tsquery('simple', ${search})`,
+        ilike(contents.title, pattern),
+        ilike(contents.slug, pattern)
+      );
+      if (qCondition) {
+        conditions.push(qCondition);
+      }
     }
 
     const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const [{ value: totalRaw }] = await this.db
+      .select({ value: count() })
+      .from(contents)
+      .where(whereClause);
+    const total = Number(totalRaw ?? 0);
+
     const rows = await this.db
       .select()
       .from(contents)
       .where(whereClause)
-      .orderBy(desc(contents.updatedAt));
+      .orderBy(desc(contents.updatedAt), desc(contents.id))
+      .limit(perPage)
+      .offset(offset);
 
     const ids = rows.map((r) => r.id);
     const [termsMap, mediaMap] = await Promise.all([
@@ -439,13 +488,17 @@ export class ContentService extends BaseRepository<ContentDto> {
       this.loadLinkedMediaMap(this.db, ids)
     ]);
 
-    return rows.map((row) =>
-      serializeContent(row, termsMap.get(row.id) ?? [], mediaMap.get(row.id) ?? [])
-    );
+    return {
+      items: rows.map((row) =>
+        serializeContent(row, termsMap.get(row.id) ?? [], mediaMap.get(row.id) ?? [])
+      ),
+      pagination: buildPaginationMeta(page, perPage, total)
+    };
   }
 
   async findByTranslationGroupId(groupId: string): Promise<ContentDto[]> {
-    return this.listContents({ translationGroupId: groupId });
+    const result = await this.listContents({ translationGroupId: groupId, perPage: 100 });
+    return result.items;
   }
 
   async getContentRowById(id: string): Promise<typeof contents.$inferSelect> {
@@ -470,12 +523,8 @@ export class ContentService extends BaseRepository<ContentDto> {
 
   async createContent(input: CreateContentInput, actorId: string): Promise<ContentDto> {
     const type = typeof input.type === "string" ? input.type.trim() : "";
-    const validTypes = this.contentFilterHook
-      ? await this.contentFilterHook.getTypes()
-      : [...DEFAULT_CONTENT_TYPES];
-    const validStatuses = this.contentFilterHook
-      ? await this.contentFilterHook.getStatuses()
-      : [...DEFAULT_CONTENT_STATUSES];
+    const validTypes = await this.getValidTypes();
+    const validStatuses = await this.getValidStatuses();
     if (!type || !validTypes.some((t) => t.name === type)) {
       throw new ContentServiceError(400, "INVALID_CONTENT_TYPE", `Unsupported content type: ${type || "(empty)"}`);
     }
@@ -627,12 +676,8 @@ export class ContentService extends BaseRepository<ContentDto> {
     const existing = await this.getContentRowById(id);
 
     const nextType = input.type !== undefined ? input.type.trim() : existing.type;
-    const validTypes = this.contentFilterHook
-      ? await this.contentFilterHook.getTypes()
-      : [...DEFAULT_CONTENT_TYPES];
-    const validStatuses = this.contentFilterHook
-      ? await this.contentFilterHook.getStatuses()
-      : [...DEFAULT_CONTENT_STATUSES];
+    const validTypes = await this.getValidTypes();
+    const validStatuses = await this.getValidStatuses();
     if (!nextType || !validTypes.some((t) => t.name === nextType)) {
       throw new ContentServiceError(400, "INVALID_CONTENT_TYPE", `Unsupported content type: ${nextType}`);
     }

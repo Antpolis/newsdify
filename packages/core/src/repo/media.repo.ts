@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { and, desc, eq, ilike, inArray } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import { validate as isUuid } from "uuid";
 import { Inject, Service } from "@tsed/di";
 import { NEWSDIFY_DB, type NewsdifyDatabase } from "../db/client.ts";
 import { ConfigService } from "../service/config.service.ts";
+import {
+  buildPaginationMeta,
+  parsePaginationQuery,
+  type PaginatedResult
+} from "../ulti/pagination.ulti.ts";
 import { BaseRepository } from "./base.repo.ts";
 import { content_media, media, media_terms, terms } from "../db/schema/index.ts";
 import {
@@ -47,9 +52,8 @@ export interface ValidatedUpload {
   dimensions: ImageDimensions;
 }
 
-import type { MediaDto } from "../dto/media.dto.ts";
-import type { TermDto } from "../dto/term.dto.ts";
-export type { MediaDto };
+import type { MediaDto, MediaTermSummaryDto } from "../dto/media.dto.ts";
+export type { MediaDto, MediaTermSummaryDto };
 
 export interface MediaServiceDeps {
   db: NewsdifyDatabase;
@@ -123,7 +127,7 @@ function getPgErrorCode(err: unknown): string | undefined {
 function toMediaDto(
   row: typeof media.$inferSelect,
   termIds: string[],
-  termSummaries?: TermDto[]
+  termSummaries?: MediaTermSummaryDto[]
 ): MediaDto {
   return {
     id: row.id,
@@ -135,6 +139,7 @@ function toMediaDto(
     height: row.height,
     alt: row.alt,
     createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
     termIds,
     ...(termSummaries ? { terms: termSummaries } : {})
   };
@@ -187,8 +192,11 @@ export class MediaRepository extends BaseRepository<MediaDto> {
     return (await this.configService.get<string>("NEWSDIFY", "UPLOADS_DIR")) ?? "";
   }
 
-  async listMedia(filters: { termId?: string; q?: string } = {}): Promise<MediaDto[]> {
+  async listMedia(
+    filters: { termId?: string; q?: string; page?: number | string; perPage?: number | string } = {}
+  ): Promise<PaginatedResult<MediaDto>> {
     const db = this.db;
+    const { page, perPage, offset } = parsePaginationQuery(filters);
     let allowedIds: string[] | null = null;
     if (filters.termId) {
       if (!isUuid(filters.termId)) {
@@ -199,7 +207,9 @@ export class MediaRepository extends BaseRepository<MediaDto> {
         .from(media_terms)
         .where(eq(media_terms.termId, filters.termId));
       allowedIds = links.map((l) => l.mediaId);
-      if (allowedIds.length === 0) return [];
+      if (allowedIds.length === 0) {
+        return { items: [], pagination: buildPaginationMeta(page, perPage, 0) };
+      }
     }
 
     const conditions = [];
@@ -207,31 +217,65 @@ export class MediaRepository extends BaseRepository<MediaDto> {
       conditions.push(inArray(media.id, allowedIds));
     }
     if (filters.q && filters.q.trim().length > 0) {
-      conditions.push(ilike(media.alt, `%${filters.q.trim()}%`));
+      const pattern = `%${filters.q.trim()}%`;
+      conditions.push(or(ilike(media.alt, pattern), ilike(media.path, pattern)));
     }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const [{ value: totalRaw }] = await db
+      .select({ value: count() })
+      .from(media)
+      .where(whereClause);
+    const total = Number(totalRaw ?? 0);
 
     const rows = await db
       .select()
       .from(media)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(media.createdAt));
+      .where(whereClause)
+      .orderBy(desc(media.updatedAt), desc(media.id))
+      .limit(perPage)
+      .offset(offset);
 
-    if (rows.length === 0) return [];
+    if (rows.length === 0) {
+      return { items: [], pagination: buildPaginationMeta(page, perPage, total) };
+    }
 
     const rowIds = rows.map((r) => r.id);
     const allLinks = await db
-      .select({ mediaId: media_terms.mediaId, termId: media_terms.termId })
+      .select({
+        mediaId: media_terms.mediaId,
+        id: terms.id,
+        taxonomy: terms.taxonomy,
+        slug: terms.slug,
+        name: terms.name
+      })
       .from(media_terms)
+      .innerJoin(terms, eq(media_terms.termId, terms.id))
       .where(inArray(media_terms.mediaId, rowIds));
 
     const termIdsByMedia = new Map<string, string[]>();
+    const termsByMedia = new Map<string, MediaTermSummaryDto[]>();
     for (const link of allLinks) {
-      const existing = termIdsByMedia.get(link.mediaId) ?? [];
-      existing.push(link.termId);
-      termIdsByMedia.set(link.mediaId, existing);
+      const existingIds = termIdsByMedia.get(link.mediaId) ?? [];
+      existingIds.push(link.id);
+      termIdsByMedia.set(link.mediaId, existingIds);
+
+      const existingTerms = termsByMedia.get(link.mediaId) ?? [];
+      existingTerms.push({
+        id: link.id,
+        taxonomy: link.taxonomy,
+        slug: link.slug,
+        name: link.name
+      });
+      termsByMedia.set(link.mediaId, existingTerms);
     }
 
-    return rows.map((row) => toMediaDto(row, termIdsByMedia.get(row.id) ?? []));
+    return {
+      items: rows.map((row) =>
+        toMediaDto(row, termIdsByMedia.get(row.id) ?? [], termsByMedia.get(row.id) ?? [])
+      ),
+      pagination: buildPaginationMeta(page, perPage, total)
+    };
   }
 
   async getMediaById(id: string): Promise<MediaDto> {
@@ -317,7 +361,8 @@ export class MediaRepository extends BaseRepository<MediaDto> {
             width: validated.dimensions.width,
             height: validated.dimensions.height,
             alt: finalAlt,
-            createdAt
+            createdAt,
+            updatedAt: createdAt
           })
           .returning();
 
@@ -346,7 +391,7 @@ export class MediaRepository extends BaseRepository<MediaDto> {
     }
     const [updated] = await db
       .update(media)
-      .set({ alt })
+      .set({ alt, updatedAt: new Date() })
       .where(eq(media.id, id))
       .returning();
     if (!updated) {
@@ -379,16 +424,22 @@ export class MediaRepository extends BaseRepository<MediaDto> {
       throw new MediaError(404, "Media not found", "NOT_FOUND");
     }
 
-    await db.transaction(async (tx) => {
+    const updatedRow = await db.transaction(async (tx) => {
       await tx.delete(media_terms).where(eq(media_terms.mediaId, id));
       if (uniqueTermIds.length > 0) {
         await tx
           .insert(media_terms)
           .values(uniqueTermIds.map((termId) => ({ mediaId: id, termId })));
       }
+      const [row] = await tx
+        .update(media)
+        .set({ updatedAt: new Date() })
+        .where(eq(media.id, id))
+        .returning();
+      return row;
     });
 
-    return toMediaDto(existing, uniqueTermIds);
+    return toMediaDto(updatedRow, uniqueTermIds);
   }
 
   async deleteMedia(id: string, actorId: string): Promise<{ deleted: true; id: string }> {

@@ -1,8 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, ilike, or } from "drizzle-orm";
+import { and, count, desc, eq, ilike, or } from "drizzle-orm";
 import { validate as isUuid } from "uuid";
 import { Inject, Service } from "@tsed/di";
 import { NEWSDIFY_DB, type NewsdifyDatabase } from "../db/client.ts";
+import {
+  buildPaginationMeta,
+  parsePaginationQuery,
+  type PaginatedResult
+} from "../ulti/pagination.ulti.ts";
 import { TermEventHook } from "../hooks/event/term-event.hook.ts";
 import { TermFilterHook } from "../hooks/filter/term-filter.hook.ts";
 import { BaseRepository } from "./base.repo.ts";
@@ -12,7 +17,9 @@ import {
   TERM_BEFORE_SAVE_FILTER,
   TERM_CREATED_EVENT,
   TERM_DELETED_EVENT,
+  TERM_TAXONOMIES_FILTER,
   TERM_UPDATED_EVENT,
+  type MetadataOption,
   type TermSavePayload
 } from "../hooks/index.js";
 import { DEFAULT_TERM_TAXONOMIES } from "../hooks/filter/term-filter.hook.ts";
@@ -37,6 +44,8 @@ export interface ListTermsQuery {
   locale?: string;
   translationGroupId?: string;
   q?: string;
+  page?: number | string;
+  perPage?: number | string;
 }
 
 export interface CreateTermInput {
@@ -93,10 +102,25 @@ export class TermService extends BaseRepository<TermDto> {
   constructor(
     @Inject(NEWSDIFY_DB) db: NewsdifyDatabase,
     @Inject(TermEventHook) private readonly termEventHook?: TermEventHook,
-    @Inject(TermFilterHook) private readonly termFilterHook?: TermFilterHook
+    @Inject(TermFilterHook) private readonly termFilterHook?: TermFilterHook,
+    deps?: Pick<TermServiceDeps, "applyFilters" | "emitEvent">
   ) {
     super();
     this.db = db;
+    this.applyFilters = deps?.applyFilters;
+    this.emitEvent = deps?.emitEvent;
+  }
+
+  private async getValidTaxonomies(): Promise<MetadataOption[]> {
+    if (this.applyFilters) {
+      return this.applyFilters<MetadataOption[]>(
+        TERM_TAXONOMIES_FILTER,
+        [...DEFAULT_TERM_TAXONOMIES]
+      );
+    }
+    return this.termFilterHook
+      ? this.termFilterHook.getTaxonomies()
+      : [...DEFAULT_TERM_TAXONOMIES];
   }
 
   override getById(id: string): Promise<TermDto | null> {
@@ -174,13 +198,12 @@ export class TermService extends BaseRepository<TermDto> {
     }
   }
 
-  async listTerms(query: ListTermsQuery = {}): Promise<TermDto[]> {
+  async listTerms(query: ListTermsQuery = {}): Promise<PaginatedResult<TermDto>> {
+    const { page, perPage, offset } = parsePaginationQuery(query);
     const conditions = [];
 
     if (query.taxonomy) {
-      const validTaxonomies = this.termFilterHook
-        ? await this.termFilterHook.getTaxonomies()
-        : [...DEFAULT_TERM_TAXONOMIES];
+      const validTaxonomies = await this.getValidTaxonomies();
       if (!validTaxonomies.some((t) => t.name === query.taxonomy)) {
         throw new TermServiceError(400, "INVALID_TAXONOMY", `Unknown taxonomy: ${query.taxonomy}`);
       }
@@ -199,15 +222,30 @@ export class TermService extends BaseRepository<TermDto> {
       conditions.push(or(ilike(terms.name, pattern), ilike(terms.slug, pattern)));
     }
 
-    return this.db
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const [{ value: totalRaw }] = await this.db
+      .select({ value: count() })
+      .from(terms)
+      .where(whereClause);
+    const total = Number(totalRaw ?? 0);
+
+    const items = await this.db
       .select()
       .from(terms)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(asc(terms.taxonomy), asc(terms.name));
+      .where(whereClause)
+      .orderBy(desc(terms.updatedAt), desc(terms.id))
+      .limit(perPage)
+      .offset(offset);
+
+    return {
+      items,
+      pagination: buildPaginationMeta(page, perPage, total)
+    };
   }
 
   async findByTranslationGroupId(groupId: string): Promise<TermDto[]> {
-    return this.listTerms({ translationGroupId: groupId });
+    const result = await this.listTerms({ translationGroupId: groupId, perPage: 100 });
+    return result.items;
   }
 
   async getTermById(id: string): Promise<TermDto> {
@@ -230,9 +268,7 @@ export class TermService extends BaseRepository<TermDto> {
 
   async createTerm(input: CreateTermInput, actorId: string): Promise<TermDto> {
     const taxonomy = input.taxonomy?.trim();
-    const validTaxonomies = this.termFilterHook
-      ? await this.termFilterHook.getTaxonomies()
-      : [...DEFAULT_TERM_TAXONOMIES];
+    const validTaxonomies = await this.getValidTaxonomies();
     if (!taxonomy || !validTaxonomies.some((t) => t.name === taxonomy)) {
       throw new TermServiceError(400, "INVALID_TAXONOMY", `Unknown taxonomy: ${input.taxonomy}`);
     }

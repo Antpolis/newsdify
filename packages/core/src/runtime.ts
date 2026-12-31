@@ -601,7 +601,8 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
 
     const metaController = p.injector.get<MetaController>(MetaController);
     metaController?.setDependencies({
-      db: db?.db
+      db: db?.db,
+      applyFilters
     });
 
     const uploadsDir = options?.uploadsDir;

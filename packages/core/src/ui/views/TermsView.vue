@@ -1,31 +1,80 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { apiFetch, ApiError } from "../api";
 import { isAdminOrEditor } from "../auth";
+import AsyncEntityPicker, { type EntityPickerItem } from "../components/AsyncEntityPicker.vue";
+import PaginationBar from "../components/PaginationBar.vue";
+import { metaState } from "../meta";
 import { getEnabledTermEditorPanels } from "../modules";
 
 interface TermItem {
   id: string;
-  taxonomy: "category" | "tag";
+  taxonomy: string;
   name: string;
   slug: string;
   description: string | null;
   parentId: string | null;
   coverMediaId: string | null;
+  updatedAt?: string;
 }
 
 interface MediaItem {
   id: string;
   path: string;
+  url?: string;
   alt: string;
+  mimeType?: string;
 }
 
-const activeTaxonomy = ref<"category" | "tag">("category");
+interface PaginationMeta {
+  page: number;
+  perPage: number;
+  total: number;
+  totalPages: number;
+}
+
+const VALID_PER_PAGE = [25, 50, 100];
+
+function parsePositiveInt(value: unknown, fallback: number): number {
+  const num = typeof value === "string" ? Number(value) : NaN;
+  return Number.isInteger(num) && num > 0 ? num : fallback;
+}
+
+function parsePerPage(value: unknown): number {
+  const parsed = parsePositiveInt(value, 25);
+  return VALID_PER_PAGE.includes(parsed) ? parsed : 25;
+}
+
+function formatDate(value?: string): string {
+  if (!value) return "-";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
+}
+
+const route = useRoute();
+const router = useRouter();
+const defaultTaxonomy = computed(() => metaState.taxonomies[0]?.name ?? "category");
+const activeTaxonomy = ref(
+  typeof route.query.taxonomy === "string" && route.query.taxonomy
+    ? route.query.taxonomy
+    : defaultTaxonomy.value
+);
+const activeTaxonomyMeta = computed(() =>
+  metaState.taxonomies.find((t) => t.name === activeTaxonomy.value)
+);
+const query = ref(typeof route.query.q === "string" ? route.query.q : "");
+const pagination = ref<PaginationMeta>({
+  page: parsePositiveInt(route.query.page, 1),
+  perPage: parsePerPage(route.query.perPage),
+  total: 0,
+  totalPages: 1
+});
 const terms = ref<TermItem[]>([]);
-const allMedia = ref<MediaItem[]>([]);
 const loading = ref(false);
 const error = ref("");
 const success = ref("");
+const syncingRoute = ref(false);
 
 const editingId = ref<string | null>(null);
 const name = ref("");
@@ -36,22 +85,112 @@ const coverMediaId = ref("");
 
 const canMutate = computed(() => isAdminOrEditor());
 const termEditorPanels = computed(() => getEnabledTermEditorPanels());
+const excludedParentIds = computed(() => (editingId.value ? [editingId.value] : []));
+
+async function fetchParentTerms(q: string): Promise<EntityPickerItem[]> {
+  const params = new URLSearchParams();
+  params.set("taxonomy", activeTaxonomy.value);
+  params.set("perPage", "20");
+  if (q) params.set("q", q);
+  const res = await apiFetch<{ items: TermItem[] }>(`/api/admin/terms?${params.toString()}`);
+  return (res.items ?? []).map((t) => ({
+    id: t.id,
+    label: t.name,
+    sublabel: t.slug
+  }));
+}
+
+async function hydrateParentTerm(id: string): Promise<EntityPickerItem | null> {
+  try {
+    const t = await apiFetch<TermItem>(`/api/admin/terms/${id}`);
+    return { id: t.id, label: t.name, sublabel: t.slug };
+  } catch {
+    return null;
+  }
+}
+
+async function fetchCoverMedia(q: string): Promise<EntityPickerItem[]> {
+  const params = new URLSearchParams();
+  params.set("perPage", "20");
+  if (q) params.set("q", q);
+  const res = await apiFetch<{ items: MediaItem[] }>(`/api/admin/media?${params.toString()}`);
+  return (res.items ?? []).map((m) => ({
+    id: m.id,
+    label: m.alt || m.path,
+    sublabel: m.mimeType,
+    thumbnailUrl: m.mimeType?.startsWith("image/") ? m.url : undefined
+  }));
+}
+
+async function hydrateCoverMedia(id: string): Promise<EntityPickerItem | null> {
+  try {
+    const m = await apiFetch<MediaItem>(`/api/admin/media/${id}`);
+    return {
+      id: m.id,
+      label: m.alt || m.path,
+      sublabel: m.mimeType,
+      thumbnailUrl: m.mimeType?.startsWith("image/") ? m.url : undefined
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildRouteQuery(): Record<string, string> {
+  const nextQuery: Record<string, string> = {
+    taxonomy: activeTaxonomy.value,
+    page: String(pagination.value.page),
+    perPage: String(pagination.value.perPage)
+  };
+  if (query.value.trim()) nextQuery.q = query.value.trim();
+  return nextQuery;
+}
 
 async function loadData() {
   loading.value = true;
   error.value = "";
   try {
-    const [termsData, mediaData] = await Promise.all([
-      apiFetch<{ terms: TermItem[] }>(`/api/admin/terms?taxonomy=${activeTaxonomy.value}`),
-      apiFetch<{ items: MediaItem[] }>("/api/admin/media")
-    ]);
-    terms.value = termsData.terms ?? [];
-    allMedia.value = mediaData.items ?? [];
+    const params = new URLSearchParams();
+    params.set("taxonomy", activeTaxonomy.value);
+    if (query.value.trim()) params.set("q", query.value.trim());
+    params.set("page", String(pagination.value.page));
+    params.set("perPage", String(pagination.value.perPage));
+
+    const termsData = await apiFetch<{ items: TermItem[]; pagination: PaginationMeta }>(
+      `/api/admin/terms?${params.toString()}`
+    );
+    terms.value = termsData.items ?? [];
+    if (termsData.pagination) {
+      pagination.value = termsData.pagination;
+    }
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to load terms";
   } finally {
     loading.value = false;
   }
+}
+
+async function syncRouteAndLoad(resetPage = false) {
+  if (resetPage) {
+    pagination.value.page = 1;
+  }
+  syncingRoute.value = true;
+  try {
+    await router.replace({ path: "/terms", query: buildRouteQuery() });
+  } finally {
+    syncingRoute.value = false;
+  }
+  await loadData();
+}
+
+function onPageChange(nextPage: number) {
+  pagination.value.page = nextPage;
+  syncRouteAndLoad(false);
+}
+
+function onPerPageChange(nextPerPage: number) {
+  pagination.value.perPage = nextPerPage;
+  syncRouteAndLoad(true);
 }
 
 function resetForm() {
@@ -115,17 +254,51 @@ async function deleteTerm(term: TermItem) {
     await apiFetch(`/api/admin/terms/${term.id}`, { method: "DELETE" });
     if (editingId.value === term.id) resetForm();
     success.value = "Term deleted.";
-    await loadData();
+    if (terms.value.length === 1 && pagination.value.page > 1) {
+      pagination.value.page -= 1;
+      await syncRouteAndLoad(false);
+    } else {
+      await loadData();
+    }
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to delete term";
   }
 }
 
-function switchTaxonomy(tax: "category" | "tag") {
+function switchTaxonomy(tax: string) {
+  if (tax === activeTaxonomy.value) return;
   activeTaxonomy.value = tax;
   resetForm();
-  loadData();
+  syncRouteAndLoad(true);
 }
+
+watch(
+  () => route.query,
+  (nextQuery) => {
+    if (syncingRoute.value) return;
+    const nextTax =
+      typeof nextQuery.taxonomy === "string" && nextQuery.taxonomy
+        ? nextQuery.taxonomy
+        : defaultTaxonomy.value;
+    const nextQ = typeof nextQuery.q === "string" ? nextQuery.q : "";
+    const nextPage = parsePositiveInt(nextQuery.page, 1);
+    const nextPerPage = parsePerPage(nextQuery.perPage);
+
+    const taxChanged = nextTax !== activeTaxonomy.value;
+    const filterChanged = taxChanged || nextQ !== query.value;
+    const pageChanged =
+      nextPage !== pagination.value.page || nextPerPage !== pagination.value.perPage;
+
+    if (filterChanged || pageChanged) {
+      activeTaxonomy.value = nextTax;
+      query.value = nextQ;
+      pagination.value.page = filterChanged && nextQuery.page === undefined ? 1 : nextPage;
+      pagination.value.perPage = nextPerPage;
+      if (taxChanged) resetForm();
+      loadData();
+    }
+  }
+);
 
 onMounted(loadData);
 </script>
@@ -138,18 +311,13 @@ onMounted(loadData);
 
     <div class="tabs">
       <button
+        v-for="tax in metaState.taxonomies"
+        :key="tax.name"
         type="button"
-        :class="['btn', activeTaxonomy === 'category' ? 'btn-primary' : '']"
-        @click="switchTaxonomy('category')"
+        :class="['btn', activeTaxonomy === tax.name ? 'btn-primary' : '']"
+        @click="switchTaxonomy(tax.name)"
       >
-        Categories
-      </button>
-      <button
-        type="button"
-        :class="['btn', activeTaxonomy === 'tag' ? 'btn-primary' : '']"
-        @click="switchTaxonomy('tag')"
-      >
-        Tags
+        {{ tax.pluralLabel || `${tax.label}s` }}
       </button>
     </div>
 
@@ -161,7 +329,7 @@ onMounted(loadData);
 
     <section v-if="canMutate" class="card">
       <h2 style="margin-top: 0; font-size: 1.1rem;">
-        {{ editingId ? "Edit Term" : `New ${activeTaxonomy === "category" ? "Category" : "Tag"}` }}
+        {{ editingId ? "Edit Term" : `New ${activeTaxonomyMeta?.label || activeTaxonomy}` }}
       </h2>
       <form @submit.prevent="saveTerm">
         <div class="form-row">
@@ -178,25 +346,26 @@ onMounted(loadData);
         <div class="form-row">
           <div class="form-group">
             <label for="t-parent">Parent Term</label>
-            <select id="t-parent" v-model="parentId">
-              <option value="">None</option>
-              <option
-                v-for="t in terms.filter((item) => item.id !== editingId)"
-                :key="t.id"
-                :value="t.id"
-              >
-                {{ t.name }}
-              </option>
-            </select>
+            <AsyncEntityPicker
+              v-model="parentId"
+              input-id="t-parent"
+              :fetch-items="fetchParentTerms"
+              :hydrate-item="hydrateParentTerm"
+              :exclude-ids="excludedParentIds"
+              placeholder="Search parent term..."
+              aria-label="Parent Term"
+            />
           </div>
           <div class="form-group">
             <label for="t-cover">Cover Media</label>
-            <select id="t-cover" v-model="coverMediaId">
-              <option value="">None</option>
-              <option v-for="m in allMedia" :key="m.id" :value="m.id">
-                {{ m.alt || m.path }}
-              </option>
-            </select>
+            <AsyncEntityPicker
+              v-model="coverMediaId"
+              input-id="t-cover"
+              :fetch-items="fetchCoverMedia"
+              :hydrate-item="hydrateCoverMedia"
+              placeholder="Search cover media..."
+              aria-label="Cover Media"
+            />
           </div>
         </div>
 
@@ -231,6 +400,11 @@ onMounted(loadData);
     </section>
 
     <section class="card">
+      <form class="toolbar" @submit.prevent="syncRouteAndLoad(true)">
+        <input v-model="query" type="search" placeholder="Search terms..." aria-label="Search terms" />
+        <button type="submit" class="btn">Search</button>
+      </form>
+
       <div v-if="loading" class="muted">Loading terms...</div>
       <div v-else-if="terms.length === 0" class="muted">No terms found.</div>
       <div v-else class="table-wrap">
@@ -240,6 +414,7 @@ onMounted(loadData);
               <th>Name</th>
               <th>Slug</th>
               <th>Description</th>
+              <th>Updated</th>
               <th v-if="canMutate">Actions</th>
             </tr>
           </thead>
@@ -248,6 +423,7 @@ onMounted(loadData);
               <td>{{ term.name }}</td>
               <td class="muted">{{ term.slug }}</td>
               <td class="muted">{{ term.description || "-" }}</td>
+              <td class="muted">{{ formatDate(term.updatedAt) }}</td>
               <td v-if="canMutate">
                 <div class="actions">
                   <button type="button" class="btn btn-sm" @click="editTerm(term)">Edit</button>
@@ -260,6 +436,16 @@ onMounted(loadData);
           </tbody>
         </table>
       </div>
+
+      <PaginationBar
+        :page="pagination.page"
+        :per-page="pagination.perPage"
+        :total="pagination.total"
+        :total-pages="pagination.totalPages"
+        :loading="loading"
+        @update:page="onPageChange"
+        @update:per-page="onPerPageChange"
+      />
     </section>
   </div>
 </template>

@@ -132,10 +132,12 @@ export class MediaController {
     try {
       const termId = typeof req.query.termId === "string" ? req.query.termId : undefined;
       const q = typeof req.query.q === "string" ? req.query.q : undefined;
-      const items = await new MediaRepository(deps.db, new ConfigService({ db: deps.db }))
+      const page = typeof req.query.page === "string" ? req.query.page : undefined;
+      const perPage = typeof req.query.perPage === "string" ? req.query.perPage : undefined;
+      const result = await new MediaRepository(deps.db, new ConfigService({ db: deps.db }))
         .configure(deps)
-        .listMedia({ termId, q });
-      res.json({ items });
+        .listMedia({ termId, q, page, perPage });
+      res.json(result);
     } catch (err) {
       handleMediaError(res, err);
     }
