@@ -23,7 +23,10 @@ import { UserController } from "./controllers/api/UserController.js";
       UserController
     ]
   },
-  middlewares: ["json-parser"],
+  middlewares: [
+    { use: "json-parser", options: { limit: "50mb" } },
+    { use: "urlencoded-parser", options: { extended: true, limit: "50mb" } }
+  ],
   logger: {
     level: "off"
   }
