@@ -184,6 +184,9 @@ export function GetCoverMedia(
   if ("cover" in entity && entity.cover) {
     return entity.cover;
   }
+  if ("coverMedia" in entity && entity.coverMedia) {
+    return entity.coverMedia as MediaDto;
+  }
   if ("media" in entity && Array.isArray(entity.media)) {
     const coverByRole = entity.media.find((item) => item.role === "cover");
     if (coverByRole) {
