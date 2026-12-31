@@ -1,9 +1,9 @@
 ALTER TABLE "contents" ADD COLUMN "locale" text;--> statement-breakpoint
-UPDATE "contents" SET "locale" = COALESCE((SELECT "value"#>>'{}' FROM "settings" WHERE "namespace" = 'site' AND "key" = 'locale' LIMIT 1), 'en-US') WHERE "locale" IS NULL;--> statement-breakpoint
+UPDATE "contents" SET "locale" = COALESCE((SELECT NULLIF(BTRIM("data"->>'locale'), '') FROM "settings" WHERE "namespace" = 'site' LIMIT 1), 'en-US') WHERE "locale" IS NULL;--> statement-breakpoint
 ALTER TABLE "contents" ALTER COLUMN "locale" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "contents" ADD COLUMN "translation_group_id" uuid;--> statement-breakpoint
 ALTER TABLE "terms" ADD COLUMN "locale" text;--> statement-breakpoint
-UPDATE "terms" SET "locale" = COALESCE((SELECT "value"#>>'{}' FROM "settings" WHERE "namespace" = 'site' AND "key" = 'locale' LIMIT 1), 'en-US') WHERE "locale" IS NULL;--> statement-breakpoint
+UPDATE "terms" SET "locale" = COALESCE((SELECT NULLIF(BTRIM("data"->>'locale'), '') FROM "settings" WHERE "namespace" = 'site' LIMIT 1), 'en-US') WHERE "locale" IS NULL;--> statement-breakpoint
 ALTER TABLE "terms" ALTER COLUMN "locale" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "terms" ADD COLUMN "translation_group_id" uuid;--> statement-breakpoint
 ALTER TABLE "contents" DROP CONSTRAINT "contents_type_slug_unique";--> statement-breakpoint
