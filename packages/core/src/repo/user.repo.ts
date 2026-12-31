@@ -1,5 +1,5 @@
 import { Inject, Service } from "@tsed/di";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, count, desc, eq, ilike, isNull, or } from "drizzle-orm";
 import { v7 as uuidv7, validate as validateUuid } from "uuid";
 import { NEWSDIFY_DB, type NewsdifyDatabase } from "../db/client.ts";
 import { users } from "../db/schema/users.ts";
@@ -7,11 +7,18 @@ import { user_sessions } from "../db/schema/user_sessions.ts";
 import type { UserDto } from "../dto/user.dto.ts";
 import { DEFAULT_USER_ROLES, UserFilterHook } from "../hooks/filter/user-filter.hook.ts";
 import { hashPassword } from "../ulti/password.ulti.ts";
+import {
+  buildPaginationMeta,
+  parsePaginationQuery,
+  type PaginatedResult
+} from "../ulti/pagination.ulti.ts";
 import { BaseRepository } from "./base.repo.ts";
 
 export interface ListUsersQuery {
   role?: string;
   q?: string;
+  page?: number | string;
+  perPage?: number | string;
 }
 
 export interface CreateUserInput {
@@ -91,30 +98,37 @@ export class UserRepository extends BaseRepository<UserDto> {
     }
   }
 
-  async listUsers(query?: ListUsersQuery): Promise<UserDto[]> {
+  async listUsers(query?: ListUsersQuery): Promise<PaginatedResult<UserDto>> {
+    const { page, perPage, offset } = parsePaginationQuery(query ?? {});
     const conditions = [];
     if (query?.role) {
       conditions.push(eq(users.role, query.role));
     }
-
-    const rows =
-      conditions.length > 0
-        ? await this.db
-            .select(USER_PUBLIC_COLUMNS)
-            .from(users)
-            .where(and(...conditions))
-            .orderBy(asc(users.email))
-        : await this.db.select(USER_PUBLIC_COLUMNS).from(users).orderBy(asc(users.email));
-
-    const search = query?.q?.trim().toLowerCase();
-    if (!search) {
-      return rows;
+    const search = query?.q?.trim();
+    if (search) {
+      const pattern = `%${search}%`;
+      conditions.push(or(ilike(users.email, pattern), ilike(users.name, pattern)));
     }
 
-    return rows.filter(
-      (row) =>
-        row.email.toLowerCase().includes(search) || row.name.toLowerCase().includes(search)
-    );
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const [{ value: totalRaw }] = await this.db
+      .select({ value: count() })
+      .from(users)
+      .where(whereClause);
+    const total = Number(totalRaw ?? 0);
+
+    const items = await this.db
+      .select(USER_PUBLIC_COLUMNS)
+      .from(users)
+      .where(whereClause)
+      .orderBy(desc(users.updatedAt), desc(users.id))
+      .limit(perPage)
+      .offset(offset);
+
+    return {
+      items,
+      pagination: buildPaginationMeta(page, perPage, total)
+    };
   }
 
   override async getById(id: string): Promise<UserDto | null> {

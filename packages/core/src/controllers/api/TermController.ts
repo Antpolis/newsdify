@@ -51,11 +51,13 @@ export class TermController {
 
     const taxonomy = typeof req.query.taxonomy === "string" ? req.query.taxonomy : undefined;
     const q = typeof req.query.q === "string" ? req.query.q : undefined;
+    const page = typeof req.query.page === "string" ? req.query.page : undefined;
+    const perPage = typeof req.query.perPage === "string" ? req.query.perPage : undefined;
 
     try {
       const service = this.createService(this.deps.db!);
-      const list = await service.listTerms({ taxonomy, q });
-      res.status(200).json({ terms: list });
+      const result = await service.listTerms({ taxonomy, q, page, perPage });
+      res.status(200).json(result);
     } catch (error) {
       this.handleError(error, res);
     }

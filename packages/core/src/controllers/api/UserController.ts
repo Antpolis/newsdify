@@ -51,11 +51,13 @@ export class UserController {
 
     const role = typeof req.query.role === "string" ? req.query.role : undefined;
     const q = typeof req.query.q === "string" ? req.query.q : undefined;
+    const page = typeof req.query.page === "string" ? req.query.page : undefined;
+    const perPage = typeof req.query.perPage === "string" ? req.query.perPage : undefined;
 
     try {
       const repo = this.createRepo(this.deps.db!);
-      const list = await repo.listUsers({ role, q });
-      res.status(200).json({ users: list });
+      const result = await repo.listUsers({ role, q, page, perPage });
+      res.status(200).json(result);
     } catch (error) {
       this.handleError(error, res);
     }

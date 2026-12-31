@@ -1,8 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, ilike, or } from "drizzle-orm";
+import { and, count, desc, eq, ilike, or } from "drizzle-orm";
 import { validate as isUuid } from "uuid";
 import { Inject, Service } from "@tsed/di";
 import { NEWSDIFY_DB, type NewsdifyDatabase } from "../db/client.ts";
+import {
+  buildPaginationMeta,
+  parsePaginationQuery,
+  type PaginatedResult
+} from "../ulti/pagination.ulti.ts";
 import { TermEventHook } from "../hooks/event/term-event.hook.ts";
 import { TermFilterHook } from "../hooks/filter/term-filter.hook.ts";
 import { BaseRepository } from "./base.repo.ts";
@@ -39,6 +44,8 @@ export interface ListTermsQuery {
   locale?: string;
   translationGroupId?: string;
   q?: string;
+  page?: number | string;
+  perPage?: number | string;
 }
 
 export interface CreateTermInput {
@@ -191,7 +198,8 @@ export class TermService extends BaseRepository<TermDto> {
     }
   }
 
-  async listTerms(query: ListTermsQuery = {}): Promise<TermDto[]> {
+  async listTerms(query: ListTermsQuery = {}): Promise<PaginatedResult<TermDto>> {
+    const { page, perPage, offset } = parsePaginationQuery(query);
     const conditions = [];
 
     if (query.taxonomy) {
@@ -214,15 +222,30 @@ export class TermService extends BaseRepository<TermDto> {
       conditions.push(or(ilike(terms.name, pattern), ilike(terms.slug, pattern)));
     }
 
-    return this.db
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const [{ value: totalRaw }] = await this.db
+      .select({ value: count() })
+      .from(terms)
+      .where(whereClause);
+    const total = Number(totalRaw ?? 0);
+
+    const items = await this.db
       .select()
       .from(terms)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(asc(terms.taxonomy), asc(terms.name));
+      .where(whereClause)
+      .orderBy(desc(terms.updatedAt), desc(terms.id))
+      .limit(perPage)
+      .offset(offset);
+
+    return {
+      items,
+      pagination: buildPaginationMeta(page, perPage, total)
+    };
   }
 
   async findByTranslationGroupId(groupId: string): Promise<TermDto[]> {
-    return this.listTerms({ translationGroupId: groupId });
+    const result = await this.listTerms({ translationGroupId: groupId, perPage: 100 });
+    return result.items;
   }
 
   async getTermById(id: string): Promise<TermDto> {

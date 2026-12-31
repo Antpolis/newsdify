@@ -1,11 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { and, desc, eq, ilike, inArray } from "drizzle-orm";
+import { and, count, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import { validate as isUuid } from "uuid";
 import { Inject, Service } from "@tsed/di";
 import { NEWSDIFY_DB, type NewsdifyDatabase } from "../db/client.ts";
 import { ConfigService } from "../service/config.service.ts";
+import {
+  buildPaginationMeta,
+  parsePaginationQuery,
+  type PaginatedResult
+} from "../ulti/pagination.ulti.ts";
 import { BaseRepository } from "./base.repo.ts";
 import { content_media, media, media_terms, terms } from "../db/schema/index.ts";
 import {
@@ -187,8 +192,11 @@ export class MediaRepository extends BaseRepository<MediaDto> {
     return (await this.configService.get<string>("NEWSDIFY", "UPLOADS_DIR")) ?? "";
   }
 
-  async listMedia(filters: { termId?: string; q?: string } = {}): Promise<MediaDto[]> {
+  async listMedia(
+    filters: { termId?: string; q?: string; page?: number | string; perPage?: number | string } = {}
+  ): Promise<PaginatedResult<MediaDto>> {
     const db = this.db;
+    const { page, perPage, offset } = parsePaginationQuery(filters);
     let allowedIds: string[] | null = null;
     if (filters.termId) {
       if (!isUuid(filters.termId)) {
@@ -199,7 +207,9 @@ export class MediaRepository extends BaseRepository<MediaDto> {
         .from(media_terms)
         .where(eq(media_terms.termId, filters.termId));
       allowedIds = links.map((l) => l.mediaId);
-      if (allowedIds.length === 0) return [];
+      if (allowedIds.length === 0) {
+        return { items: [], pagination: buildPaginationMeta(page, perPage, 0) };
+      }
     }
 
     const conditions = [];
@@ -207,16 +217,28 @@ export class MediaRepository extends BaseRepository<MediaDto> {
       conditions.push(inArray(media.id, allowedIds));
     }
     if (filters.q && filters.q.trim().length > 0) {
-      conditions.push(ilike(media.alt, `%${filters.q.trim()}%`));
+      const pattern = `%${filters.q.trim()}%`;
+      conditions.push(or(ilike(media.alt, pattern), ilike(media.path, pattern)));
     }
+
+    const whereClause = conditions.length > 0 ? and(...conditions) : undefined;
+    const [{ value: totalRaw }] = await db
+      .select({ value: count() })
+      .from(media)
+      .where(whereClause);
+    const total = Number(totalRaw ?? 0);
 
     const rows = await db
       .select()
       .from(media)
-      .where(conditions.length > 0 ? and(...conditions) : undefined)
-      .orderBy(desc(media.createdAt));
+      .where(whereClause)
+      .orderBy(desc(media.updatedAt), desc(media.id))
+      .limit(perPage)
+      .offset(offset);
 
-    if (rows.length === 0) return [];
+    if (rows.length === 0) {
+      return { items: [], pagination: buildPaginationMeta(page, perPage, total) };
+    }
 
     const rowIds = rows.map((r) => r.id);
     const allLinks = await db
@@ -248,9 +270,12 @@ export class MediaRepository extends BaseRepository<MediaDto> {
       termsByMedia.set(link.mediaId, existingTerms);
     }
 
-    return rows.map((row) =>
-      toMediaDto(row, termIdsByMedia.get(row.id) ?? [], termsByMedia.get(row.id) ?? [])
-    );
+    return {
+      items: rows.map((row) =>
+        toMediaDto(row, termIdsByMedia.get(row.id) ?? [], termsByMedia.get(row.id) ?? [])
+      ),
+      pagination: buildPaginationMeta(page, perPage, total)
+    };
   }
 
   async getMediaById(id: string): Promise<MediaDto> {

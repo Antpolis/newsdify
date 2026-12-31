@@ -55,11 +55,13 @@ export class ContentController {
     const status = typeof req.query.status === "string" ? req.query.status : undefined;
     const termId = typeof req.query.termId === "string" ? req.query.termId : undefined;
     const q = typeof req.query.q === "string" ? req.query.q : undefined;
+    const page = typeof req.query.page === "string" ? req.query.page : undefined;
+    const perPage = typeof req.query.perPage === "string" ? req.query.perPage : undefined;
 
     try {
       const service = this.createService(this.deps.db!);
-      const list = await service.listContents({ type, status, termId, q });
-      res.status(200).json({ contents: list });
+      const result = await service.listContents({ type, status, termId, q, page, perPage });
+      res.status(200).json(result);
     } catch (error) {
       this.handleError(error, res);
     }
