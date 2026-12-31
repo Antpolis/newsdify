@@ -8,6 +8,7 @@ export const thTH: Record<string, string> = {
   "nav.terms": "หมวดหมู่และแท็ก",
   "nav.media": "สื่อ",
   "nav.users": "ผู้ใช้",
+  "nav.modules": "โมดูล",
   "nav.settings": "ตั้งค่า",
   "nav.setup": "ติดตั้งระบบ",
   "auth.logout": "ออกจากระบบ",

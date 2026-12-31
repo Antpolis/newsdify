@@ -1,14 +1,44 @@
 <script setup lang="ts">
-import { computed } from "vue";
-import { useRouter } from "vue-router";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { useRoute, useRouter } from "vue-router";
 import { authState, logout } from "./auth";
 import { type AdminLocale, useI18n } from "./i18n";
 import { getEnabledNavItems } from "./modules";
 import { isNavigating } from "./router";
 
 const router = useRouter();
+const route = useRoute();
 const { locale, setLocale, supportedLocales, localeLabels, t } = useI18n();
 const moduleNavItems = computed(() => getEnabledNavItems());
+const modulesMenuOpen = ref(false);
+const modulesMenuRef = ref<HTMLElement | null>(null);
+
+const isModuleRouteActive = computed(() =>
+  moduleNavItems.value.some((item) => route.path === item.to || route.path.startsWith(`${item.to}/`)),
+);
+
+watch(
+  () => route.fullPath,
+  () => {
+    modulesMenuOpen.value = false;
+  },
+);
+
+function handleDocumentClick(event: MouseEvent) {
+  if (!modulesMenuOpen.value) return;
+  const target = event.target as Node | null;
+  if (modulesMenuRef.value && target && !modulesMenuRef.value.contains(target)) {
+    modulesMenuOpen.value = false;
+  }
+}
+
+onMounted(() => {
+  document.addEventListener("click", handleDocumentClick);
+});
+
+onBeforeUnmount(() => {
+  document.removeEventListener("click", handleDocumentClick);
+});
 
 function handleLocaleChange(event: Event) {
   const target = event.target as HTMLSelectElement;
@@ -38,13 +68,30 @@ async function handleLogout() {
           <router-link v-if="authState.user.role === 'admin'" to="/users">{{
             t("nav.users")
           }}</router-link>
-          <router-link
-            v-for="item in moduleNavItems"
-            :key="`${item.moduleId}-${item.to}`"
-            :to="item.to"
-          >
-            {{ item.label }}
-          </router-link>
+          <div v-if="moduleNavItems.length > 0" ref="modulesMenuRef" class="nav-dropdown">
+            <button
+              type="button"
+              class="nav-dropdown-trigger"
+              :class="{ 'router-link-active': isModuleRouteActive }"
+              aria-haspopup="true"
+              :aria-expanded="modulesMenuOpen"
+              @click="modulesMenuOpen = !modulesMenuOpen"
+            >
+              {{ t("nav.modules") }} ▾
+            </button>
+            <div v-if="modulesMenuOpen" class="nav-dropdown-menu" role="menu">
+              <router-link
+                v-for="item in moduleNavItems"
+                :key="`${item.moduleId}-${item.to}`"
+                :to="item.to"
+                class="nav-dropdown-item"
+                role="menuitem"
+                @click="modulesMenuOpen = false"
+              >
+                {{ item.label }}
+              </router-link>
+            </div>
+          </div>
           <router-link to="/settings">{{ t("nav.settings") }}</router-link>
           <router-link to="/setup">{{ t("nav.setup") }}</router-link>
         </nav>
@@ -75,6 +122,53 @@ async function handleLogout() {
 </template>
 
 <style scoped>
+.nav-dropdown {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.nav-dropdown-trigger {
+  background: transparent;
+  border: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0.35rem 0.5rem;
+  border-radius: 4px;
+}
+
+.nav-dropdown-trigger:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.nav-dropdown-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  min-width: 180px;
+  margin-top: 0.25rem;
+  padding: 0.25rem 0;
+  background: #1e293b;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+}
+
+.nav-dropdown-item {
+  padding: 0.45rem 0.85rem;
+  white-space: nowrap;
+  text-decoration: none;
+  color: inherit;
+}
+
+.nav-dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
 .nav-progress-bar {
   position: fixed;
   top: 0;

@@ -8,6 +8,7 @@ export const enUS: Record<string, string> = {
   "nav.terms": "Terms",
   "nav.media": "Media",
   "nav.users": "Users",
+  "nav.modules": "Modules",
   "nav.settings": "Settings",
   "nav.setup": "Setup",
   "auth.logout": "Log out",
