@@ -46,6 +46,10 @@ const breadcrumbs = computed(() => BuildBreadcrumbs(ctx));
       class="nd-breadcrumb"
     />
 
+    <figure v-if="coverMedia" class="nd-article-cover">
+      <NImage :media="coverMedia" :alt="coverMedia.alt || article.title" />
+    </figure>
+
     <header class="nd-article-header">
       <h1 class="nd-article-title">{{ article.title }}</h1>
       <div class="nd-article-meta">
@@ -61,10 +65,6 @@ const breadcrumbs = computed(() => BuildBreadcrumbs(ctx));
       </div>
       <p v-if="article.excerpt" class="nd-article-excerpt">{{ article.excerpt }}</p>
     </header>
-
-    <figure v-if="coverMedia" class="nd-article-cover">
-      <NImage :media="coverMedia" :alt="coverMedia.alt || article.title" />
-    </figure>
 
     <NRichContent :html="article.body" class="nd-article-body" />
 
