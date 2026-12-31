@@ -1,5 +1,7 @@
 import type { TermDto } from "./term.dto.ts";
 
+export type MediaTermSummaryDto = Pick<TermDto, "id" | "taxonomy" | "slug" | "name">;
+
 export interface MediaDto {
   id: string;
   path: string;
@@ -10,6 +12,7 @@ export interface MediaDto {
   height: number | null;
   alt: string;
   createdAt: string;
+  updatedAt: string;
   termIds: string[];
-  terms?: TermDto[];
+  terms?: MediaTermSummaryDto[];
 }

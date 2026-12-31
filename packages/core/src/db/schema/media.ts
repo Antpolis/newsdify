@@ -8,5 +8,6 @@ export const media = pgTable("media", {
   width: integer("width"),
   height: integer("height"),
   alt: text("alt").notNull(),
-  createdAt: timestamp("created_at", { withTimezone: true }).notNull()
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull()
 });
