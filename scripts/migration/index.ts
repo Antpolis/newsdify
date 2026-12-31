@@ -125,6 +125,7 @@ async function main(): Promise<void> {
         singleUrl: migrateUrl,
         limit: limitRaw !== undefined ? Number(limitRaw) : undefined,
         offset: offsetRaw !== undefined ? Number(offsetRaw) : undefined,
+        updateExisting: args.includes("--update-existing"),
       });
       summary.contents = contents;
     }
@@ -183,7 +184,7 @@ async function main(): Promise<void> {
   }
 
   console.error(
-    "Usage: node scripts/migration/index.ts [--inventory] [--migrate-authors] [--migrate-taxonomies] [--seed-prereqs] [--migrate-url <url>] [--migrate-contents [--limit <n>] [--offset <n>]] [--rollback <manifest>] [--rollback-url <url>] [--sync-subissues --main-issue <n> [--dry-run]] [--close-migrated [--manifest <path>] [--dry-run]]",
+    "Usage: node scripts/migration/index.ts [--inventory] [--migrate-authors] [--migrate-taxonomies] [--seed-prereqs] [--migrate-url <url>] [--update-existing] [--migrate-contents [--limit <n>] [--offset <n>]] [--rollback <manifest>] [--rollback-url <url>] [--sync-subissues --main-issue <n> [--dry-run]] [--close-migrated [--manifest <path>] [--dry-run]]",
   );
   process.exitCode = 1;
 }

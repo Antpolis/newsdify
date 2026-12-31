@@ -49,6 +49,7 @@ export interface ContentWpClient {
 
 export interface ContentNewsdifyClient extends MediaNewsdifyClient {
   get<T>(apiPath: string): Promise<{ status: number; data: T }>;
+  patch<T>(apiPath: string, body?: unknown): Promise<{ status: number; data: T }>;
 }
 
 export interface ContentMigrationOptions {
@@ -59,15 +60,47 @@ export interface ContentMigrationOptions {
   singleUrl?: string;
   limit?: number;
   offset?: number;
+  updateExisting?: boolean;
   warn?: (entry: Record<string, unknown>) => void;
 }
 
 export interface ContentMigrationResult {
   created: number;
+  updated: number;
   reused: number;
   mediaCreated: number;
   mediaReused: number;
   mediaFailed: number;
+}
+
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  "&amp;": "&",
+  "&lt;": "<",
+  "&gt;": ">",
+  "&quot;": '"',
+  "&apos;": "'",
+  "&nbsp;": " ",
+  "&hellip;": "…",
+  "&ndash;": "–",
+  "&mdash;": "—",
+  "&lsquo;": "‘",
+  "&rsquo;": "’",
+  "&ldquo;": "“",
+  "&rdquo;": "”",
+};
+
+export function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&#(\d+);/g, (_, dec: string) => String.fromCodePoint(Number(dec)))
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, hex: string) => String.fromCodePoint(parseInt(hex, 16)))
+    .replace(/&(?:amp|lt|gt|quot|apos|nbsp|hellip|ndash|mdash|lsquo|rsquo|ldquo|rdquo);/gi, (entity) => {
+      return NAMED_HTML_ENTITIES[entity.toLowerCase()] ?? entity;
+    });
+}
+
+export function stripHtmlToPlainText(input: string): string {
+  const withoutTags = input.replace(/<[^>]*>/g, " ");
+  return decodeHtmlEntities(withoutTags).replace(/\s+/g, " ").trim();
 }
 
 export function mapWpStatus(wpStatus?: string): "published" | "draft" {
@@ -144,13 +177,15 @@ export async function migrateContents(
   newsdify: ContentNewsdifyClient,
   options: ContentMigrationOptions,
 ): Promise<ContentMigrationResult> {
-  const existingRes = await newsdify.get<{ contents?: NewsdifyContentItem[] }>("/api/admin/contents");
+  const existingRes = await newsdify.get<{ contents?: NewsdifyContentItem[]; items?: NewsdifyContentItem[] }>(
+    "/api/admin/contents",
+  );
   if (existingRes.status < 200 || existingRes.status >= 300) {
     throw new Error(`Failed to list Newsdify contents (${existingRes.status})`);
   }
 
   const existingByKey = new Map<string, NewsdifyContentItem>();
-  for (const existing of existingRes.data?.contents ?? []) {
+  for (const existing of existingRes.data?.contents ?? existingRes.data?.items ?? []) {
     if (existing.type && existing.slug) {
       existingByKey.set(contentKey(existing.type, existing.slug), existing);
     }
@@ -193,6 +228,7 @@ export async function migrateContents(
   });
 
   let created = 0;
+  let updated = 0;
   let reused = 0;
 
   for (const item of itemsToMigrate) {
@@ -200,7 +236,7 @@ export async function migrateContents(
     const slug = item.slug.trim();
     const key = contentKey(type, slug);
     const existing = existingByKey.get(key);
-    if (existing) {
+    if (existing && !options.updateExisting) {
       reused += 1;
       appendManifestEntry(options.manifestPath, {
         timestamp: new Date().toISOString(),
@@ -256,12 +292,17 @@ export async function migrateContents(
     const payload: Record<string, unknown> = {
       type,
       slug,
-      title: item.title?.rendered ?? slug,
-      excerpt: item.excerpt?.rendered ?? "",
-      content: rewrittenHtml,
+      title: decodeHtmlEntities(item.title?.rendered ?? slug),
+      excerpt: stripHtmlToPlainText(item.excerpt?.rendered ?? ""),
+      bodyText: rewrittenHtml,
+      bodyFormat: "html",
       status: mapWpStatus(item.status),
-      termIds: Array.from(termIds),
-      mediaIds: Array.from(mediaIds),
+      terms: Array.from(termIds).map((termId) => ({ termId })),
+      media: Array.from(mediaIds).map((mediaId, position) => ({
+        mediaId,
+        role: mediaId === coverMediaId ? "cover" : "inline",
+        position,
+      })),
     };
 
     const authorId = item.author !== undefined ? options.authorIdMap?.get(item.author) : undefined;
@@ -276,7 +317,51 @@ export async function migrateContents(
       payload.coverMediaId = coverMediaId;
     }
 
+    if (existing && options.updateExisting) {
+      const updateRes = await newsdify.patch<NewsdifyContentItem>(
+        `/api/admin/contents/${existing.id}`,
+        payload,
+      );
+      if (updateRes.status < 200 || updateRes.status >= 300) {
+        throw new Error(
+          `Failed to update Newsdify content ${existing.id} for WP ${type} ${item.id} (${updateRes.status})`,
+        );
+      }
+      updated += 1;
+      appendManifestEntry(options.manifestPath, {
+        timestamp: new Date().toISOString(),
+        entityType: "content",
+        action: "updated",
+        wpId: item.id,
+        newsdifyId: existing.id,
+        slug,
+        url: item.link ?? "",
+      });
+      continue;
+    }
+
     const createRes = await newsdify.post<NewsdifyContentItem>("/api/admin/contents", payload);
+    if (createRes.status === 409) {
+      reused += 1;
+      (options.warn ?? ((entry) => console.warn(JSON.stringify(entry))))({
+        level: "warn",
+        event: "content_conflict_reused",
+        wpId: item.id,
+        type,
+        slug,
+        url: item.link ?? "",
+      });
+      appendManifestEntry(options.manifestPath, {
+        timestamp: new Date().toISOString(),
+        entityType: "content",
+        action: "reused",
+        wpId: item.id,
+        newsdifyId: "",
+        slug,
+        url: item.link ?? "",
+      });
+      continue;
+    }
     if (createRes.status < 200 || createRes.status >= 300 || !createRes.data?.id) {
       throw new Error(
         `Failed to create Newsdify content for WP ${type} ${item.id} (${createRes.status})`,
@@ -299,6 +384,7 @@ export async function migrateContents(
 
   return {
     created,
+    updated,
     reused,
     mediaCreated: mediaImporter.created,
     mediaReused: mediaImporter.reused,
