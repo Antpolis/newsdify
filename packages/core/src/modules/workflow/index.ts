@@ -6,6 +6,11 @@ import {
   createWorkflowCollaborationDeps,
   registerWorkflowCollaborationRoutes
 } from "./collaboration-routes.js";
+import {
+  createWorkflowNotificationRecipientStore,
+  registerWorkflowNotificationListeners,
+  type WorkflowCommentAddedEvent
+} from "./notification-listeners.js";
 import { createWorkflowStatusGuard } from "./policy.js";
 import {
   createWorkflowReviewDepsFromDb,
@@ -60,15 +65,30 @@ export const workflowModule: CoreModuleDefinition = {
     registerWorkflowAdminRoutes(ctx, storage);
     startWorkflowSmtpWorker({ ctx, storage, outbox });
     startWorkflowScheduler({ ctx, auditStore });
+    const notificationHandlers = registerWorkflowNotificationListeners({
+      ctx,
+      storage,
+      outbox,
+      store: ctx.db ? createWorkflowNotificationRecipientStore(ctx.db) : null
+    });
     registerWorkflowAuditRoutes(ctx, auditStore);
-    registerWorkflowCollaborationRoutes(
-      ctx,
-      ctx.db ? createWorkflowCollaborationDeps(ctx.db) : null
-    );
-    registerWorkflowReviewRoutes(
-      ctx,
-      ctx.db && storage ? createWorkflowReviewDepsFromDb(ctx.db, storage) : null
-    );
+    const collaborationDeps = ctx.db ? createWorkflowCollaborationDeps(ctx.db) : null;
+    if (collaborationDeps) {
+      collaborationDeps.emitEvent = async (name, payload) => {
+        if (name === "workflow.comment_added") {
+          await notificationHandlers.handleCommentAdded(payload as unknown as WorkflowCommentAddedEvent);
+        }
+      };
+    }
+    registerWorkflowCollaborationRoutes(ctx, collaborationDeps);
+    const reviewDeps =
+      ctx.db && storage ? createWorkflowReviewDepsFromDb(ctx.db, storage) : null;
+    if (reviewDeps) {
+      reviewDeps.emitTransition = async (event) => {
+        await notificationHandlers.handleTransition(event);
+      };
+    }
+    registerWorkflowReviewRoutes(ctx, reviewDeps);
   }
 };
 
@@ -91,6 +111,19 @@ export {
   type StatusTransitionEvaluation
 } from "./policy.js";
 export { isWorkflowSmtpConfigured } from "./admin-routes.js";
+export {
+  WORKFLOW_AUTHOR_NOTIFICATION_ACTIONS,
+  createWorkflowNotificationHandlers,
+  createWorkflowNotificationRecipientStore,
+  formatWorkflowNotificationEmail,
+  registerWorkflowNotificationListeners,
+  type WorkflowCommentAddedEvent,
+  type WorkflowNotificationContent,
+  type WorkflowNotificationHandlers,
+  type WorkflowNotificationListenerOptions,
+  type WorkflowNotificationRecipientStore,
+  type WorkflowNotificationUser
+} from "./notification-listeners.js";
 export {
   createWorkflowCollaborationDeps,
   registerWorkflowCollaborationRoutes,
