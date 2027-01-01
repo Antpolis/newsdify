@@ -2,6 +2,7 @@ import type { Component } from "vue";
 import NLink from "./components/NLink.vue";
 import NImage from "./components/NImage.vue";
 import NRichContent from "./components/NRichContent.vue";
+import NArticleCard from "./components/NArticleCard.vue";
 import NArticleList from "./components/NArticleList.vue";
 import NArticleLoop from "./components/NArticleLoop.vue";
 import NArticleLoopItem from "./components/NArticleLoopItem.vue";
@@ -15,6 +16,7 @@ export {
   NLink,
   NImage,
   NRichContent,
+  NArticleCard,
   NArticleList,
   NArticleLoop,
   NArticleLoopItem,
@@ -29,6 +31,7 @@ export const NEWSDIFY_UI_COMPONENTS: Record<string, Component> = {
   NLink,
   NImage,
   NRichContent,
+  NArticleCard,
   NArticleList,
   NArticleLoop,
   NArticleLoopItem,
