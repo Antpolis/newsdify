@@ -200,6 +200,13 @@ async function handleLogout() {
           </div>
 
           <router-link to="/media" class="sidebar-link">{{ t("nav.media") }}</router-link>
+          <router-link
+            v-if="authState.user.role === 'admin' || authState.user.role === 'editor'"
+            to="/menus"
+            class="sidebar-link"
+          >
+            {{ t("nav.menus") }}
+          </router-link>
           <router-link v-if="authState.user.role === 'admin'" to="/users" class="sidebar-link">
             {{ t("nav.users") }}
           </router-link>
