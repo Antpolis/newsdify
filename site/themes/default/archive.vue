@@ -24,8 +24,14 @@ const basePath = computed(() => (term.value ? `/${term.value.taxonomy}/${term.va
       <p v-if="term.description" class="nd-archive-desc">{{ term.description }}</p>
     </header>
 
-    <NArticleList v-if="articles.length" :articles="articles" />
-    <p v-else class="nd-empty">No articles in this archive yet.</p>
+    <div class="n-article-list">
+      <NArticleLoop :articles="articles">
+        <NArticleCard />
+        <template #empty>
+          <p class="nd-empty">No articles in this archive yet.</p>
+        </template>
+      </NArticleLoop>
+    </div>
 
     <NPagination
       v-if="pagination && pagination.totalPages > 1"

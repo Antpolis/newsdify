@@ -25,8 +25,14 @@ const pagination = computed(() => ("pagination" in ctx ? ctx.pagination : undefi
       <p class="nd-hero-subtitle">Featured articles and recent publications.</p>
     </header>
 
-    <NArticleList v-if="articles.length" :articles="articles" class="nd-feed" />
-    <p v-else class="nd-empty">No articles published yet.</p>
+    <div class="n-article-list nd-feed">
+      <NArticleLoop :articles="articles">
+        <NArticleCard />
+        <template #empty>
+          <p class="nd-empty">No articles published yet.</p>
+        </template>
+      </NArticleLoop>
+    </div>
 
     <NPagination
       v-if="pagination && pagination.totalPages > 1"
