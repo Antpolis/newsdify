@@ -31,7 +31,7 @@ export interface WorkflowSettings {
 }
 
 export const DEFAULT_WORKFLOW_SETTINGS: WorkflowSettings = {
-  enabledContentTypes: ["article", "page"],
+  enabledContentTypes: ["article"],
   roleStatusPermissions: {
     admin: [...WORKFLOW_STATUS_VALUES],
     editor: ["draft", "in_review", "changes_requested", "approved", "scheduled", "published"],
