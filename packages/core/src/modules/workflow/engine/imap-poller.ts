@@ -13,7 +13,7 @@ import type {
 } from "./types.js";
 
 export const WORKFLOW_IMAP_POLL_INTERVAL_MS = 60_000;
-export const WORKFLOW_IMAP_ADVISORY_LOCK_ID = 8_240_120_014;
+export const WORKFLOW_IMAP_ADVISORY_LOCK_ID = 8_240_120_015;
 const DEFAULT_IMAP_FOLDER = "INBOX";
 const DEFAULT_CONTENT_TYPE = "article";
 const URL_REGEX = /https?:\/\/[^\s<>()"']+/gi;
