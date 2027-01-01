@@ -2,6 +2,11 @@
 @plugin "daisyui";
 
 @theme {
+  /* Typography (Editorial Folklore) */
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-sans: "Source Sans 3", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
   /* Breakpoints */
   --breakpoint-xs: 30rem;    /* 480px */
   --breakpoint-sm: 40rem;    /* 640px */
@@ -71,8 +76,7 @@
 @layer base {
   html,
   body {
-    @apply m-0 bg-base-100 text-base-content antialiased;
-    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    @apply m-0 bg-base-100 text-base-content antialiased font-sans;
   }
 
   a {
@@ -89,19 +93,19 @@
      Typography
      ========================================================================= */
   .header1 {
-    @apply m-0 text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight text-base-content;
+    @apply m-0 font-display text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight leading-tight text-base-content;
   }
 
   .header2 {
-    @apply m-0 text-2xl sm:text-3xl font-bold tracking-tight leading-snug text-base-content;
+    @apply m-0 font-display text-2xl sm:text-3xl font-bold tracking-tight leading-snug text-base-content;
   }
 
   .header3 {
-    @apply m-0 text-lg sm:text-xl font-semibold tracking-tight leading-snug text-base-content;
+    @apply m-0 font-display text-lg sm:text-xl font-semibold tracking-tight leading-snug text-base-content;
   }
 
   .section-heading {
-    @apply flex items-center gap-4 mb-6 text-sm font-bold uppercase tracking-wider text-base-content/90;
+    @apply flex items-center gap-4 mb-6 font-mono text-xs font-semibold uppercase tracking-widest text-base-content/90;
 
     &::before,
     &::after {
@@ -111,11 +115,11 @@
   }
 
   .section-heading-left {
-    @apply flex items-center gap-3 pb-2 mb-4 border-b border-primary text-sm font-bold uppercase tracking-wider text-base-content;
+    @apply flex items-center gap-3 pb-2 mb-4 border-b border-primary font-mono text-xs font-semibold uppercase tracking-widest text-base-content;
   }
 
   .category-label {
-    @apply text-[11px] font-bold uppercase tracking-wider text-secondary no-underline;
+    @apply font-mono text-[11px] font-medium uppercase tracking-wider text-secondary no-underline;
 
     &:hover {
       @apply text-primary;
@@ -123,7 +127,7 @@
   }
 
   .meta-date {
-    @apply text-xs text-muted;
+    @apply font-mono text-xs text-muted;
   }
 
   /* =========================================================================
@@ -152,7 +156,7 @@
     }
 
     & .header-brand {
-      @apply flex items-center gap-3 text-xl sm:text-2xl font-extrabold tracking-tight text-base-content no-underline;
+      @apply flex items-center gap-3 font-display text-xl sm:text-2xl font-bold tracking-tight text-base-content no-underline;
 
       &:hover {
         @apply text-primary;
@@ -256,15 +260,15 @@
     }
 
     & .slider-badge {
-      @apply inline-block self-start px-2.5 py-1 rounded bg-primary text-primary-content text-[11px] font-bold uppercase tracking-wider;
+      @apply inline-block self-start px-2.5 py-1 rounded bg-primary text-primary-content font-mono text-[11px] font-semibold uppercase tracking-wider;
     }
 
     & .slider-title {
-      @apply m-0 text-xl sm:text-2xl lg:text-3xl font-extrabold text-white leading-tight tracking-tight max-w-3xl;
+      @apply m-0 font-display text-xl sm:text-2xl lg:text-3xl font-bold text-white leading-tight tracking-tight max-w-3xl;
     }
 
     & .slider-meta {
-      @apply flex items-center flex-wrap gap-3 text-xs sm:text-sm text-white/75;
+      @apply flex items-center flex-wrap gap-3 font-mono text-xs text-white/75;
     }
 
     & .slider-arrow {
@@ -304,7 +308,7 @@
     }
 
     & .top-stories-link {
-      @apply block text-base font-bold leading-snug text-base-content no-underline mb-1.5;
+      @apply block font-display text-base font-semibold leading-snug text-base-content no-underline mb-1.5;
 
       &:hover {
         @apply text-primary;
@@ -323,7 +327,7 @@
     @apply my-10 lg:my-12 p-6 sm:p-10 rounded-card bg-base-200 border border-border shadow-card text-center;
 
     & .newsletter-title {
-      @apply m-0 text-2xl sm:text-3xl font-extrabold text-base-content tracking-tight;
+      @apply m-0 font-display text-2xl sm:text-3xl font-bold text-base-content tracking-tight;
     }
 
     & .newsletter-desc {
@@ -358,7 +362,7 @@
     @apply flex flex-col sm:flex-row sm:items-center gap-3 bg-base-200 border border-border rounded-media shadow-card overflow-hidden my-8 lg:my-10 pr-3;
 
     & .ticker-badge {
-      @apply inline-flex items-center px-4 py-2.5 bg-primary text-primary-content text-xs font-extrabold uppercase tracking-wider whitespace-nowrap shrink-0;
+      @apply inline-flex items-center px-4 py-2.5 bg-primary text-primary-content font-mono text-xs font-semibold uppercase tracking-wider whitespace-nowrap shrink-0;
     }
 
     & .ticker-link {
@@ -416,7 +420,7 @@
       }
 
       & .showcase-featured-title {
-        @apply m-0 text-xl sm:text-2xl font-extrabold leading-snug text-base-content mb-2;
+        @apply m-0 font-display text-xl sm:text-2xl font-bold leading-snug text-base-content mb-2;
       }
 
       &:hover .showcase-featured-title {
@@ -444,7 +448,7 @@
     }
 
     & .popular-title {
-      @apply block text-base font-bold leading-snug text-base-content no-underline mb-1.5;
+      @apply block font-display text-base font-semibold leading-snug text-base-content no-underline mb-1.5;
 
       &:hover {
         @apply text-primary;
@@ -491,7 +495,7 @@
     }
 
     & .article-card-title {
-      @apply m-0 text-lg font-bold leading-snug text-base-content;
+      @apply m-0 font-display text-lg font-bold leading-snug text-base-content;
 
       & a {
         @apply text-base-content no-underline;
@@ -517,7 +521,7 @@
   }
 
   .pagination-info {
-    @apply text-xs text-muted m-0;
+    @apply font-mono text-xs text-muted m-0;
   }
 
   /* =========================================================================
@@ -540,7 +544,7 @@
   }
 
   .tag-pill {
-    @apply inline-block px-3 py-1 rounded-pill bg-base-200 border border-border text-base-content/80 no-underline text-xs font-medium transition-colors;
+    @apply inline-block px-3 py-1 rounded-pill bg-base-200 border border-border text-base-content/80 no-underline font-mono text-[11px] font-medium transition-colors;
 
     &:hover {
       @apply bg-base-300 border-secondary text-secondary;
@@ -589,11 +593,11 @@
       @apply text-base leading-7 text-base-content/90;
 
       & h2 {
-        @apply mt-8 mb-3 text-2xl font-bold tracking-tight text-base-content;
+        @apply mt-8 mb-3 font-display text-2xl font-bold tracking-tight text-base-content;
       }
 
       & h3 {
-        @apply mt-6 mb-2 text-xl font-semibold text-base-content;
+        @apply mt-6 mb-2 font-display text-xl font-semibold text-base-content;
       }
 
       & p {
@@ -679,7 +683,7 @@
     }
 
     & .footer-heading {
-      @apply m-0 mb-3 text-xs font-bold uppercase tracking-wider text-primary;
+      @apply m-0 mb-3 font-mono text-xs font-semibold uppercase tracking-widest text-primary;
     }
 
     & .footer-list {
