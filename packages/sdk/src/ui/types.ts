@@ -33,3 +33,9 @@ export const NEWSDIFY_HEAD_COLLECTOR: InjectionKey<HeadCollector> = Symbol.for(
 export const NEWSDIFY_CURRENT_ARTICLE: InjectionKey<Ref<ContentDto>> = Symbol.for(
   "newsdify.current_article"
 );
+
+export const NEWSDIFY_INJECTION_KEYS = {
+  UI_CONTEXT: NEWSDIFY_UI_CONTEXT,
+  HEAD_COLLECTOR: NEWSDIFY_HEAD_COLLECTOR,
+  CURRENT_ARTICLE: NEWSDIFY_CURRENT_ARTICLE
+} as const;
