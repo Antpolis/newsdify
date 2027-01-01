@@ -33,3 +33,11 @@ export {
   type TermDeletedEventPayload
 } from "./term-event.hook.ts";
 export { SettingsEventHook } from "./settings-event.hook.ts";
+export {
+  MENU_CREATED_EVENT,
+  MENU_UPDATED_EVENT,
+  MENU_DELETED_EVENT,
+  MenuEventHook,
+  type MenuMutationEventPayload,
+  type MenuDeletedEventPayload
+} from "./menu-event.hook.ts";
