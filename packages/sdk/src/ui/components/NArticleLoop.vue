@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject } from "vue";
-import { NEWSDIFY_UI_CONTEXT, type ContentDto } from "../types";
+import { N_UI_CONTEXT, type ContentDto } from "../types";
 import NArticleLoopItem from "./NArticleLoopItem.vue";
 
 defineOptions({ name: "NArticleLoop" });
@@ -9,7 +9,7 @@ const props = defineProps<{
   articles?: ContentDto[];
 }>();
 
-const uiContext = inject(NEWSDIFY_UI_CONTEXT, null);
+const uiContext = inject(N_UI_CONTEXT, null);
 
 const items = computed<ContentDto[]>(() => {
   if (props.articles) return props.articles;

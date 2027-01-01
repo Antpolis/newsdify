@@ -1,11 +1,11 @@
 import { inject } from "vue";
-import { NEWSDIFY_HEAD_COLLECTOR, type HeadTagPosition } from "./types.ts";
+import { N_HEAD_COLLECTOR, NEWSDIFY_HEAD_COLLECTOR, type HeadTagPosition } from "./types.ts";
 
-export { NEWSDIFY_HEAD_COLLECTOR };
+export { N_HEAD_COLLECTOR, NEWSDIFY_HEAD_COLLECTOR };
 export type { HeadCollector, HeadTag, HeadTagPosition } from "./types.ts";
 
 function RegisterAt(position: HeadTagPosition, html: string[]): void {
-  const collector = inject(NEWSDIFY_HEAD_COLLECTOR, undefined);
+  const collector = inject(N_HEAD_COLLECTOR, undefined);
   if (collector) {
     collector.push(position, html);
   }
