@@ -8,6 +8,8 @@ export {
   type ModuleAdminRouteRequest,
   type ModuleAdminRouteHandler,
   type CoreModuleSecrets,
+  type ContentStatusAuthorizationContext,
+  type ContentStatusAuthorizationGuard,
   type ModuleConfigEntry,
   type ModuleActivationSource,
   type CoreModuleState,

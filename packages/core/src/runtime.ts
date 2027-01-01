@@ -11,6 +11,8 @@ import { PlatformBuilder } from "@tsed/platform-http";
 import type { Component } from "vue";
 import {
   ModuleRouteError,
+  type ContentStatusAuthorizationContext,
+  type ContentStatusAuthorizationGuard,
   type CoreModuleContext,
   type CoreModuleDefinition,
   type CoreModuleErrorRecord,
@@ -144,6 +146,7 @@ export interface WebsiteRuntime {
   markReady(): void;
   emitEvent<T = unknown>(event: string, payload: T): Promise<void>;
   applyFilters<T = unknown>(hook: string, initialValue: T): Promise<T>;
+  authorizeContentStatusChange(context: ContentStatusAuthorizationContext): Promise<void>;
   getService<T = unknown>(name: string): T | undefined;
   listen(port: number, host?: string): Promise<Server>;
   close(): Promise<void>;
@@ -219,6 +222,11 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
 
   const eventListeners = new Map<string, RegisteredEventListener[]>();
   const filterHandlers = new Map<string, RegisteredFilterHandler[]>();
+  const contentStatusGuards: Array<{
+    moduleId: string;
+    guard: ContentStatusAuthorizationGuard;
+    isEnabled: () => boolean;
+  }> = [];
   const publicMiddlewares: RegisteredPluginPublicMiddleware[] = [];
   const services = new Map<string, unknown>();
   const moduleSecrets: ReadonlyMap<string, string> = options?.secrets ?? new Map<string, string>();
@@ -270,6 +278,15 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       }
     }
     return current;
+  }
+
+  async function authorizeContentStatusChange(
+    context: ContentStatusAuthorizationContext
+  ): Promise<void> {
+    for (const { guard, isEnabled } of contentStatusGuards) {
+      if (!isEnabled()) continue;
+      await guard(context);
+    }
   }
 
   function registerModulePublicRoute(
@@ -402,6 +419,13 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         },
         onClose: (handler) => {
           closeHandlers.push({ moduleId: def.id, handler });
+        },
+        authorizeContentStatusChange: (guard) => {
+          contentStatusGuards.push({
+            moduleId: def.id,
+            guard,
+            isEnabled: () => moduleManager.isModuleEnabled(def.id)
+          });
         },
         events: {
           on: (event, handler) => {
@@ -654,7 +678,8 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     contentController?.setDependencies({
       db: db?.db,
       applyFilters,
-      emitEvent
+      emitEvent,
+      authorizeStatusChange: authorizeContentStatusChange
     });
 
     const settingsController = p.injector.get<SettingsController>(SettingsController);
@@ -1065,6 +1090,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     },
     emitEvent,
     applyFilters,
+    authorizeContentStatusChange,
     getService: <T = unknown>(name: string) => services.get(name) as T | undefined,
     listen,
     close
