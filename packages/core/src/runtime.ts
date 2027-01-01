@@ -59,6 +59,7 @@ import { AuthController } from "./controllers/api/AuthController.js";
 import { ContentController } from "./controllers/api/ContentController.js";
 import { HealthController } from "./controllers/api/HealthController.js";
 import { MediaController } from "./controllers/api/MediaController.js";
+import { MenuController } from "./controllers/api/MenuController.js";
 import { MetaController } from "./controllers/api/MetaController.js";
 import { TermController } from "./controllers/api/TermController.js";
 import { ModulesController } from "./controllers/api/ModulesController.js";
@@ -760,6 +761,13 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
 
     const termController = p.injector.get<TermController>(TermController);
     termController?.setDependencies({
+      db: db?.db,
+      applyFilters,
+      emitEvent
+    });
+
+    const menuController = p.injector.get<MenuController>(MenuController);
+    menuController?.setDependencies({
       db: db?.db,
       applyFilters,
       emitEvent

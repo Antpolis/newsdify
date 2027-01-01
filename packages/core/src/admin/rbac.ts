@@ -17,7 +17,11 @@ export type AdminPermission =
   | "user:read"
   | "user:create"
   | "user:update"
-  | "user:delete";
+  | "user:delete"
+  | "menu:read"
+  | "menu:create"
+  | "menu:update"
+  | "menu:delete";
 
 export interface AdminUserContext {
   readonly id: string;
@@ -50,7 +54,11 @@ const EDITOR_PERMISSIONS: readonly AdminPermission[] = [
   "media:upload",
   "media:update",
   "media:delete",
-  "media:link-terms"
+  "media:link-terms",
+  "menu:read",
+  "menu:create",
+  "menu:update",
+  "menu:delete"
 ];
 
 const ALL_PERMISSIONS: readonly AdminPermission[] = [
