@@ -1,6 +1,8 @@
 import type { CoreModuleContext, CoreModuleDefinition } from "../../interfaces/index.js";
+import { WorkflowNotificationOutboxRepository } from "../../repo/workflow-notification-outbox.repo.js";
 import { registerWorkflowAdminRoutes } from "./admin-routes.js";
 import { createWorkflowStatusGuard } from "./policy.js";
+import { startWorkflowSmtpWorker } from "./smtp-worker.js";
 import { WorkflowSettingsStorage } from "./storage.js";
 
 export const WORKFLOW_EXTRA_CONTENT_STATUSES = [
@@ -18,8 +20,12 @@ export const workflowModule: CoreModuleDefinition = {
   version: "1.0.0",
   setup(ctx: CoreModuleContext): void {
     const storage = ctx.db ? new WorkflowSettingsStorage(ctx.db) : null;
+    const outbox = ctx.db ? new WorkflowNotificationOutboxRepository(ctx.db) : null;
     if (storage) {
       ctx.services.register("workflow.storage", storage);
+    }
+    if (outbox) {
+      ctx.services.register("workflow.outbox", outbox);
     }
 
     ctx.filters.add<string[]>("content.statuses", (statuses) => {
@@ -37,6 +43,7 @@ export const workflowModule: CoreModuleDefinition = {
 
     ctx.authorizeContentStatusChange(createWorkflowStatusGuard(ctx, storage));
     registerWorkflowAdminRoutes(ctx, storage);
+    startWorkflowSmtpWorker({ ctx, storage, outbox });
   }
 };
 
@@ -49,3 +56,20 @@ export {
   type StatusTransitionEvaluation
 } from "./policy.js";
 export { isWorkflowSmtpConfigured } from "./admin-routes.js";
+export {
+  WORKFLOW_SMTP_ADVISORY_LOCK_ID,
+  WORKFLOW_SMTP_MAX_ATTEMPTS,
+  WORKFLOW_SMTP_POLL_INTERVAL_MS,
+  WORKFLOW_SMTP_RETRY_DELAYS_MS,
+  resolveWorkflowSmtpConfig,
+  runNotificationOutboxTick,
+  sendWorkflowTestEmail,
+  startWorkflowSmtpWorker,
+  type OutboxTickResult,
+  type ResolvedWorkflowSmtpConfig,
+  type RunNotificationOutboxTickOptions,
+  type SmtpAdvisoryLock,
+  type SmtpMailTransport,
+  type SmtpTransportFactory,
+  type StartWorkflowSmtpWorkerOptions
+} from "./smtp-worker.js";
