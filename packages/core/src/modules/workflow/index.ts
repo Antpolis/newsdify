@@ -1,7 +1,11 @@
 import type { CoreModuleContext, CoreModuleDefinition } from "../../interfaces/index.js";
 import { WorkflowNotificationOutboxRepository } from "../../repo/workflow-notification-outbox.repo.js";
-import { createWorkflowAuditStore, registerWorkflowAuditRoutes } from "./audit.js";
 import { registerWorkflowAdminRoutes } from "./admin-routes.js";
+import { createWorkflowAuditStore, registerWorkflowAuditRoutes } from "./audit.js";
+import {
+  createWorkflowCollaborationDeps,
+  registerWorkflowCollaborationRoutes
+} from "./collaboration-routes.js";
 import { createWorkflowStatusGuard } from "./policy.js";
 import { startWorkflowSmtpWorker } from "./smtp-worker.js";
 import { WorkflowSettingsStorage } from "./storage.js";
@@ -51,6 +55,10 @@ export const workflowModule: CoreModuleDefinition = {
     registerWorkflowAdminRoutes(ctx, storage);
     startWorkflowSmtpWorker({ ctx, storage, outbox });
     registerWorkflowAuditRoutes(ctx, auditStore);
+    registerWorkflowCollaborationRoutes(
+      ctx,
+      ctx.db ? createWorkflowCollaborationDeps(ctx.db) : null
+    );
   }
 };
 
@@ -73,6 +81,12 @@ export {
   type StatusTransitionEvaluation
 } from "./policy.js";
 export { isWorkflowSmtpConfigured } from "./admin-routes.js";
+export {
+  createWorkflowCollaborationDeps,
+  registerWorkflowCollaborationRoutes,
+  validateReferenceUrl,
+  type WorkflowCollaborationDeps
+} from "./collaboration-routes.js";
 export {
   WORKFLOW_SMTP_ADVISORY_LOCK_ID,
   WORKFLOW_SMTP_MAX_ATTEMPTS,
