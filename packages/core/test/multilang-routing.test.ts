@@ -7,8 +7,8 @@ import {
   hasUnsafePathSegment,
   isReservedPrefix,
   resolveLocaleFromPath
-} from "../src/modules/multilang/routing.ts";
-import type { MultiLangSettings } from "../src/modules/multilang/types.ts";
+} from "../src/multilang/routing.ts";
+import type { MultiLangSettings } from "../src/multilang/types.ts";
 import {
   createResolveContextMiddleware,
   type ResolvedLocalePayload

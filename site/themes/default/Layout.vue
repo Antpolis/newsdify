@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { UseUiContext } from "@newsdify/sdk/ui";
+import { UseAfterHead, UseUiContext } from "@newsdify/sdk/ui";
 import "./theme.css";
 
 const ctx = UseUiContext();
+
+UseAfterHead([
+  '<link rel="preconnect" href="https://fonts.googleapis.com">',
+  '<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
+  '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@0,500..900;1,500..700&family=Source+Sans+3:ital,wght@0,400..700;1,400..700&display=swap">'
+]);
 const footerEmail = ref("");
 const footerSubscribed = ref(false);
 

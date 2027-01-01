@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 import { validate as validateUuid } from "uuid";
-import type { CoreModuleContext } from "../../interfaces/index.js";
+import type { CoreModuleContext } from "../interfaces/index.js";
 import type { MultiLangStorage } from "./storage.js";
 import { validateLinkTranslationBody, validateMultiLangSettings } from "./validation.js";
 

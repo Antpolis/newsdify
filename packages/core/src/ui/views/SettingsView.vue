@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { apiFetch, ApiError } from "../api";
 import { authState } from "../auth";
 import AsyncEntityPicker, { type EntityPickerItem } from "../components/AsyncEntityPicker.vue";
+import MultiLangSettingsPanel from "../multilang/MultiLangSettingsPanel.vue";
 import {
   getEnabledSettingsPanels,
   loadModules,
@@ -225,6 +226,11 @@ onMounted(loadData);
           </label>
         </li>
       </ul>
+    </section>
+
+    <section class="card modules-section">
+      <h2>Languages</h2>
+      <MultiLangSettingsPanel />
     </section>
 
     <section

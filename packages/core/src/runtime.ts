@@ -28,6 +28,7 @@ import {
 } from "./interfaces/index.js";
 import { requireAdminAuth, verifyCsrfRequest } from "./admin/auth.js";
 import { BUILT_IN_MODULES, ModuleManager } from "./modules/index.js";
+import { registerCoreMultiLang } from "./multilang/index.js";
 import { InMemoryDataStore, PermissionError, type PluginDataStore } from "./data.js";
 import type { DatabaseConnection } from "./db/client.js";
 import type { DevThemeLoader, SiteConfig } from "./interfaces/index.js";
@@ -160,6 +161,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
   const pluginRouter = express.Router();
   const modulePublicRouter = express.Router();
   const moduleAdminRouter = express.Router();
+  const multilangAdminRouter = express.Router();
 
   const enableLog = options?.logger ?? false;
   const log = (level: "info" | "warn" | "error", msg: string, meta?: Record<string, unknown>) => {
@@ -401,9 +403,98 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     });
   }
 
+  function registerCoreMultiLangAdminRoute(
+    method: "get" | "post" | "put" | "patch" | "delete",
+    routePath: string,
+    handler: express.RequestHandler
+  ): void {
+    const normalized = routePath.startsWith("/") ? routePath : `/${routePath}`;
+    multilangAdminRouter[method](normalized, async (req, res, next) => {
+      if (!verifyCsrfRequest(req)) {
+        res.status(403).json({ error: "CSRF validation failed" });
+        return;
+      }
+      const session = await requireAdminAuth(db?.db, req, res);
+      if (!session) return;
+      (req as express.Request & { user?: unknown }).user = session.user;
+      if (session.user.role !== "admin" && session.user.role !== "editor") {
+        res.status(403).json({ error: "Forbidden" });
+        return;
+      }
+      try {
+        await handler(req, res, next);
+      } catch (err) {
+        log("error", "Multi-Lang admin route error", {
+          route: `/api/admin/multilang${normalized}`,
+          error: err instanceof Error ? err.message : String(err)
+        });
+        if (!res.headersSent) {
+          res.status(500).json({ error: "Multi-Lang route error" });
+        }
+      }
+    });
+  }
+
   async function bootModules(): Promise<void> {
     if (modulesBooted) return;
     modulesBooted = true;
+    registerCoreMultiLang({
+      moduleId: "multilang",
+      db: db?.db,
+      siteConfig: options?.siteConfig ?? {},
+      moduleConfig: {},
+      isEnabled: () => true,
+      events: {
+        on: (event, handler) => {
+          const list = eventListeners.get(event) ?? [];
+          list.push({
+            pluginId: "multilang",
+            handler: handler as EventCallback,
+            isModule: true,
+            isEnabled: () => true
+          });
+          eventListeners.set(event, list);
+        }
+      },
+      filters: {
+        add: (hook, handler) => {
+          const list = filterHandlers.get(hook) ?? [];
+          list.push({
+            pluginId: "multilang",
+            handler: handler as FilterCallback,
+            isModule: true,
+            isEnabled: () => true
+          });
+          filterHandlers.set(hook, list);
+        }
+      },
+      publicRoutes: {
+        get: () => {},
+        post: () => {},
+        use: () => {}
+      },
+      adminRoutes: {
+        get: (routePath, handler) => registerCoreMultiLangAdminRoute("get", routePath, handler as express.RequestHandler),
+        post: (routePath, handler) => registerCoreMultiLangAdminRoute("post", routePath, handler as express.RequestHandler),
+        put: (routePath, handler) => registerCoreMultiLangAdminRoute("put", routePath, handler as express.RequestHandler),
+        patch: (routePath, handler) => registerCoreMultiLangAdminRoute("patch", routePath, handler as express.RequestHandler),
+        delete: (routePath, handler) => registerCoreMultiLangAdminRoute("delete", routePath, handler as express.RequestHandler)
+      },
+      publicMiddlewares: {
+        use: () => {}
+      },
+      services: {
+        register: (name, service) => {
+          services.set(name, service);
+        },
+        get: <T = unknown>(name: string) => services.get(name) as T | undefined
+      },
+      logger: {
+        info: (msg, meta) => log("info", msg, { feature: "multilang", ...meta }),
+        warn: (msg, meta) => log("warn", msg, { feature: "multilang", ...meta }),
+        error: (msg, meta) => log("error", msg, { feature: "multilang", ...meta })
+      }
+    });
     await moduleManager.loadFromDatabase();
 
     for (const def of allModules) {
@@ -719,6 +810,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         })
       );
     }
+    app.use("/api/admin/multilang", multilangAdminRouter);
     app.use("/api/admin/modules", moduleAdminRouter);
     app.use((req, res, next) => {
       if (isReservedCorePath(req.path)) {

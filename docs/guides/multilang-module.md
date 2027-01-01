@@ -1,6 +1,8 @@
 # Built-in Multi-Lang Module Guide
 
-Newsdify ships a first-party **Built-in Multi-Lang Module** (`id: "multilang"`) implemented on the `SPEC-008` Core Module Architecture. It lives in `packages/core/src/modules/multilang/` (backend) and `packages/core/src/ui/modules/multilang/` (Admin UI).
+Newsdify ships **Multi-Language** as an always-on **built-in core feature** (no longer an optional `ModuleManager` module). It lives in `packages/core/src/multilang/` (backend) and `packages/core/src/ui/multilang/` (Admin UI), with Admin routes mounted at `/api/admin/multilang/*`.
+
+It is built into core because the baseline database schema (`contents` and `terms`) directly references `locale` and `translation_group_id`. Optional modules such as `seo` remain in `BUILT_IN_MODULES`.
 
 For full requirements, security rules, and API schemas, see [SPEC-010: Built-in Multi-Lang Module](../specs/SPEC-010-builtin-multilang-module.md).
 

@@ -8,6 +8,7 @@ import RichTextEditor from "../components/RichTextEditor.vue";
 import { metaState } from "../meta";
 import { getEnabledContentEditorPanels, isModuleEnabled } from "../modules";
 import { fetchWorkflowSettings, type WorkflowSettings } from "../modules/workflow/api";
+import MultiLangContentPanel from "../multilang/MultiLangContentPanel.vue";
 
 interface UserItem {
   id: string;
@@ -640,6 +641,17 @@ onMounted(async () => {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div class="form-group">
+        <label>Translations</label>
+        <MultiLangContentPanel
+          :content-id="contentId"
+          :type="type"
+          :title="title"
+          :slug="slug"
+          :read-only="readOnly"
+        />
       </div>
 
       <div

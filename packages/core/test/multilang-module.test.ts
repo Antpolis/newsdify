@@ -4,18 +4,18 @@ import type { Request, Response } from "express";
 import { v7 as uuidv7 } from "uuid";
 import type { CoreModuleContext } from "../src/interfaces/index.js";
 import { BUILT_IN_MODULES } from "../src/modules/index.js";
-import { registerMultiLangAdminRoutes } from "../src/modules/multilang/admin-routes.js";
+import { registerMultiLangAdminRoutes } from "../src/multilang/admin-routes.js";
 import {
   DEFAULT_MULTILANG_SETTINGS,
   detectLocaleDir,
   isValidBcp47Locale,
   mergeMultiLangSettings,
-  multilangModule,
+  registerCoreMultiLang,
   validateLinkTranslationBody,
   validateMultiLangSettings,
   type MultiLangSettings,
   type MultiLangStorage
-} from "../src/modules/multilang/index.js";
+} from "../src/multilang/index.js";
 
 type RouteHandler = (req: Request, res: Response) => Promise<void> | void;
 
@@ -67,11 +67,10 @@ function createMockRes() {
 }
 
 describe("SPEC-010 #96 Multi-Lang core module", () => {
-  it("registers multilangModule in BUILT_IN_MODULES without defaultEnabled", () => {
+  it("keeps multilang out of BUILT_IN_MODULES as a core feature", () => {
     const found = BUILT_IN_MODULES.find((m) => m.id === "multilang");
-    assert.ok(found, "multilangModule should be in BUILT_IN_MODULES");
-    assert.equal(found, multilangModule);
-    assert.equal(found.defaultEnabled, undefined);
+    assert.equal(found, undefined, "multilang should not be in BUILT_IN_MODULES");
+    assert.equal(typeof registerCoreMultiLang, "function");
   });
 
   it("validates BCP-47 locale codes and detects RTL direction", () => {

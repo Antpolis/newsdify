@@ -39,6 +39,11 @@ First-party publishing capabilities such as Built-in SEO and Built-in Multi-Lang
    - `site/public/*` static files take precedence over dynamic module root routes on `modulePublicRouter`.
    - Core exposes SSR filter hooks (`public.context.resolved`, `public.seo.meta`, `public.json_ld`, `public.head.tags`, `public.html.lang`) with HTML escaping and error isolation.
 
+6. **Database schema boundary (no baseline core table changes):**
+   - Core modules **must not** alter, add columns to, or change constraints/indexes on baseline core database tables (`contents`, `terms`, `users`, `media`, `settings`, `redirects`, etc.).
+   - Core modules may reuse existing namespaced metadata/settings tables (`settings`, `content_metadata`, `term_metadata`) or **add new module-owned tables**.
+   - Any capability that requires modifying baseline core tables (such as Multi-Language adding `locale` and `translation_group_id` to `contents` and `terms`) must be implemented as a **core feature**, not an optional module.
+
 ## Consequences
 
 - **Positive:** Unblocks Built-in SEO and Built-in Multi-Lang with a clean, reusable, zero-install foundation while preserving the 3-package boundary (`core`, `cli`, `sdk`) and external plugin sandboxing.
