@@ -1,5 +1,6 @@
 import type { InjectionKey } from "vue";
 import type { ContentDto } from "../dto/content.dto.ts";
+import type { ResolvedMenuDto } from "../dto/menu.dto.ts";
 import type { TermDto } from "../dto/term.dto.ts";
 
 export interface UiSiteInfo {
@@ -54,6 +55,7 @@ export interface BaseUiContext<TData = unknown> {
   site: UiSiteInfo;
   seo: UiSeoMeta;
   categories: TermDto[];
+  menus?: Record<string, ResolvedMenuDto>;
   locale?: string;
   dir?: "ltr" | "rtl";
   locales?: UiLocaleSwitcherItem[];

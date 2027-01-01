@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, inject } from "vue";
-import { NEWSDIFY_UI_CONTEXT } from "../types";
+import { N_UI_CONTEXT } from "../types";
 import { SanitizeUrl } from "../utils";
 
 defineOptions({ name: "NLink" });
@@ -12,14 +12,16 @@ const props = withDefaults(
     to: string;
     external?: boolean;
     locale?: string | false;
+    target?: "_self" | "_blank";
   }>(),
   {
     external: false,
-    locale: undefined
+    locale: undefined,
+    target: undefined
   }
 );
 
-const uiContext = inject(NEWSDIFY_UI_CONTEXT, undefined);
+const uiContext = inject(N_UI_CONTEXT, undefined);
 
 function IsReservedPath(path: string): boolean {
   return RESERVED_PREFIXES.some(
@@ -81,13 +83,25 @@ const safeHref = computed(() => SanitizeUrl(ApplyLocalePrefix(props.to)));
 const isExternal = computed(
   () => props.external || /^https?:\/\//i.test(safeHref.value)
 );
+const resolvedTarget = computed(() => {
+  if (props.target === "_blank" || isExternal.value) {
+    return "_blank";
+  }
+  if (props.target === "_self") {
+    return "_self";
+  }
+  return undefined;
+});
+const resolvedRel = computed(() =>
+  resolvedTarget.value === "_blank" ? "noopener noreferrer" : undefined
+);
 </script>
 
 <template>
   <a
     :href="safeHref"
-    :target="isExternal ? '_blank' : undefined"
-    :rel="isExternal ? 'noopener noreferrer' : undefined"
+    :target="resolvedTarget"
+    :rel="resolvedRel"
     class="n-link"
   >
     <slot />

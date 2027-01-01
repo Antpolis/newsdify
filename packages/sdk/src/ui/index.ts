@@ -11,6 +11,7 @@ import NPagination from "./components/NPagination.vue";
 import NDate from "./components/NDate.vue";
 import NBreadcrumb from "./components/NBreadcrumb.vue";
 import NFilter from "./components/NFilter.vue";
+import NMenu from "./components/NMenu.vue";
 
 export {
   NLink,
@@ -24,7 +25,8 @@ export {
   NPagination,
   NDate,
   NBreadcrumb,
-  NFilter
+  NFilter,
+  NMenu
 };
 
 export const NEWSDIFY_UI_COMPONENTS: Record<string, Component> = {
@@ -39,7 +41,8 @@ export const NEWSDIFY_UI_COMPONENTS: Record<string, Component> = {
   NPagination,
   NDate,
   NBreadcrumb,
-  NFilter
+  NFilter,
+  NMenu
 };
 
 export {
@@ -67,7 +70,8 @@ export {
   GetPrimaryTerm,
   UseLocale,
   UseLocaleSwitcher,
-  UseT
+  UseT,
+  UseMenu
 } from "./helpers.ts";
 export {
   UseBeforeHead,
@@ -95,5 +99,7 @@ export type {
   ContentTermDto,
   ContentMediaDto,
   TermDto,
-  MediaDto
+  MediaDto,
+  ResolvedMenuDto,
+  ResolvedMenuItemDto
 } from "./types.ts";
