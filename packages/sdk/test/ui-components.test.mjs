@@ -140,6 +140,45 @@ test("NCategoryList renders category links to /category/<slug>", async () => {
   assert.match(html, /href="\/category\/world"[^>]*>(?:<!--\[-->)?World(?:<!--\]-->)?<\/a>/);
 });
 
+test("NCategoryList filters by parent (top-level vs child) and hasArticle", async () => {
+  const categories = [
+    { id: "c1", name: "Tech", slug: "tech", parentId: null, articleCount: 3 },
+    { id: "c2", name: "AI", slug: "ai", parentId: "c1", articleCount: 2 },
+    { id: "c3", name: "Empty Child", slug: "empty-child", parentId: "c1", articleCount: 0 },
+    { id: "c4", name: "Empty Top", slug: "empty-top", parentId: null, articleCount: 0 }
+  ];
+
+  // Top-level only (parent="" or 0), hasArticle defaults to true
+  const topHtml = await renderToString(
+    createSSRApp(() => h(NCategoryList, { categories, parent: "" }))
+  );
+  assert.match(topHtml, /\/category\/tech/);
+  assert.doesNotMatch(topHtml, /\/category\/ai/);
+  assert.doesNotMatch(topHtml, /\/category\/empty-top/);
+
+  // Top-level with parent=0 and hasArticle=false includes empty top-level
+  const topAllHtml = await renderToString(
+    createSSRApp(() => h(NCategoryList, { categories, parent: 0, hasArticle: false }))
+  );
+  assert.match(topAllHtml, /\/category\/tech/);
+  assert.match(topAllHtml, /\/category\/empty-top/);
+  assert.doesNotMatch(topAllHtml, /\/category\/ai/);
+
+  // Children of parent by ID or slug
+  const childByIdHtml = await renderToString(
+    createSSRApp(() => h(NCategoryList, { categories, parent: "c1" }))
+  );
+  assert.match(childByIdHtml, /\/category\/ai/);
+  assert.doesNotMatch(childByIdHtml, /\/category\/empty-child/);
+  assert.doesNotMatch(childByIdHtml, /\/category\/tech/);
+
+  const childBySlugAllHtml = await renderToString(
+    createSSRApp(() => h(NCategoryList, { categories, parent: "tech", hasArticle: false }))
+  );
+  assert.match(childBySlugAllHtml, /\/category\/ai/);
+  assert.match(childBySlugAllHtml, /\/category\/empty-child/);
+});
+
 test("NPagination renders ?page=N links and hides when totalPages <= 1", async () => {
   const hiddenApp = createSSRApp(() =>
     h(NPagination, { page: 1, totalPages: 1, basePath: "/" })
