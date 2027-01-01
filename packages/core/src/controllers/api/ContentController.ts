@@ -3,6 +3,7 @@ import { Req, Res } from "@tsed/platform-http";
 import { Delete, Get, Patch, Post, Put } from "@tsed/schema";
 import type { Request, Response } from "express";
 import type { NewsdifyDatabase } from "../../db/client.js";
+import type { ContentStatusAuthorizationGuard } from "../../interfaces/module.js";
 import {
   ContentService,
   ContentServiceError,
@@ -19,6 +20,7 @@ export interface ContentControllerDeps {
   db?: NewsdifyDatabase;
   applyFilters?: <T>(hook: string, value: T) => Promise<T>;
   emitEvent?: (hook: string, payload: unknown) => Promise<void>;
+  authorizeStatusChange?: ContentStatusAuthorizationGuard;
 }
 
 @Controller("/api/admin/contents")
@@ -32,7 +34,8 @@ export class ContentController {
   private createService(db: NewsdifyDatabase): ContentService {
     return new ContentService(db).setHooks({
       applyFilters: this.deps.applyFilters,
-      emitEvent: this.deps.emitEvent
+      emitEvent: this.deps.emitEvent,
+      authorizeStatusChange: this.deps.authorizeStatusChange
     });
   }
 
@@ -116,7 +119,7 @@ export class ContentController {
 
     try {
       const service = this.createService(this.deps.db!);
-      const created = await service.createContent(body, session.user.id);
+      const created = await service.createContent(body, session.user.id, session.user.role);
       res.status(201).json(created);
     } catch (error) {
       this.handleError(error, res);
@@ -157,7 +160,7 @@ export class ContentController {
         });
         return;
       }
-      const updated = await service.updateContent(id, body, session.user.id);
+      const updated = await service.updateContent(id, body, session.user.id, session.user.role);
       res.status(200).json(updated);
     } catch (error) {
       this.handleError(error, res);

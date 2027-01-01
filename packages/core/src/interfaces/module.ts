@@ -89,6 +89,21 @@ export class ModuleNotFoundError extends Error {
   }
 }
 
+export interface ContentStatusAuthorizationContext {
+  actor: {
+    id: string;
+    role: string;
+  };
+  contentType: string;
+  existingStatus: string | null;
+  nextStatus: string;
+  isCreate: boolean;
+}
+
+export type ContentStatusAuthorizationGuard = (
+  ctx: ContentStatusAuthorizationContext
+) => void | Promise<void>;
+
 export interface CoreModuleContext {
   moduleId: string;
   db?: NewsdifyDatabase;
@@ -97,6 +112,7 @@ export interface CoreModuleContext {
   isEnabled: () => boolean;
   secrets: CoreModuleSecrets;
   onClose(handler: () => void | Promise<void>): void;
+  authorizeContentStatusChange: (guard: ContentStatusAuthorizationGuard) => void;
   events: {
     on(name: string, handler: EventCallback, order?: number): void;
   };

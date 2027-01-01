@@ -32,6 +32,7 @@ import {
   DEFAULT_CONTENT_STATUSES,
   DEFAULT_CONTENT_TYPES
 } from "../hooks/filter/content-filter.hook.ts";
+import type { ContentStatusAuthorizationGuard } from "../interfaces/module.js";
 
 export class ContentServiceError extends Error {
   readonly status: number;
@@ -112,6 +113,7 @@ export interface ContentServiceDeps {
   db: NewsdifyDatabase;
   applyFilters?: <T>(hook: string, value: T) => Promise<T>;
   emitEvent?: (hook: string, payload: unknown) => Promise<void>;
+  authorizeStatusChange?: ContentStatusAuthorizationGuard;
 }
 
 type DbTransaction = Parameters<Parameters<NewsdifyDatabase["transaction"]>[0]>[0];
@@ -191,6 +193,7 @@ export class ContentService extends BaseRepository<ContentDto> {
   private readonly db: NewsdifyDatabase;
   private applyFilters?: <T>(hook: string, value: T) => Promise<T>;
   private emitEvent?: (hook: string, payload: unknown) => Promise<void>;
+  private authorizeStatusChange?: ContentStatusAuthorizationGuard;
 
   constructor(
     @Inject(NEWSDIFY_DB) db: NewsdifyDatabase,
@@ -201,9 +204,12 @@ export class ContentService extends BaseRepository<ContentDto> {
     this.db = db;
   }
 
-  public setHooks(deps?: Pick<ContentServiceDeps, "applyFilters" | "emitEvent">): this {
+  public setHooks(
+    deps?: Pick<ContentServiceDeps, "applyFilters" | "emitEvent" | "authorizeStatusChange">
+  ): this {
     this.applyFilters = deps?.applyFilters;
     this.emitEvent = deps?.emitEvent;
+    this.authorizeStatusChange = deps?.authorizeStatusChange;
     return this;
   }
 
@@ -524,7 +530,11 @@ export class ContentService extends BaseRepository<ContentDto> {
     return serializeContent(row, termsMap.get(row.id) ?? [], mediaMap.get(row.id) ?? []);
   }
 
-  async createContent(input: CreateContentInput, actorId: string): Promise<ContentDto> {
+  async createContent(
+    input: CreateContentInput,
+    actorId: string,
+    actorRole = ""
+  ): Promise<ContentDto> {
     const type = typeof input.type === "string" ? input.type.trim() : "";
     const validTypes = await this.getValidTypes();
     const validStatuses = await this.getValidStatuses();
@@ -591,6 +601,24 @@ export class ContentService extends BaseRepository<ContentDto> {
 
     if (this.applyFilters) {
       payload = await this.applyFilters(CONTENT_BEFORE_CREATE_FILTER, payload);
+    }
+
+    if (this.authorizeStatusChange) {
+      try {
+        await this.authorizeStatusChange({
+          actor: { id: actorId, role: actorRole },
+          contentType: payload.type,
+          existingStatus: null,
+          nextStatus: payload.status,
+          isCreate: true
+        });
+      } catch (err) {
+        if (err instanceof ContentServiceError) {
+          throw err;
+        }
+        const message = err instanceof Error ? err.message : "Status transition forbidden";
+        throw new ContentServiceError(403, "STATUS_TRANSITION_FORBIDDEN", message);
+      }
     }
 
     const locale = typeof input.locale === "string" && input.locale.trim() ? input.locale.trim() : "en-US";
@@ -674,7 +702,8 @@ export class ContentService extends BaseRepository<ContentDto> {
   async updateContent(
     id: string,
     input: UpdateContentInput,
-    actorId: string
+    actorId: string,
+    actorRole = ""
   ): Promise<ContentDto> {
     const existing = await this.getContentRowById(id);
 
@@ -766,6 +795,24 @@ export class ContentService extends BaseRepository<ContentDto> {
 
     const now = new Date();
     const resolvedStatus = patchPayload.status ?? nextStatus;
+
+    if (this.authorizeStatusChange) {
+      try {
+        await this.authorizeStatusChange({
+          actor: { id: actorId, role: actorRole },
+          contentType: patchPayload.type ?? nextType,
+          existingStatus: existing.status,
+          nextStatus: resolvedStatus,
+          isCreate: false
+        });
+      } catch (err) {
+        if (err instanceof ContentServiceError) {
+          throw err;
+        }
+        const message = err instanceof Error ? err.message : "Status transition forbidden";
+        throw new ContentServiceError(403, "STATUS_TRANSITION_FORBIDDEN", message);
+      }
+    }
     const publishedAt =
       parsedPublishedAt !== undefined
         ? parsedPublishedAt
