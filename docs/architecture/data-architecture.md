@@ -196,6 +196,88 @@ CREATE INDEX idx_plugin_records_scope ON plugin_records (plugin_id, collection);
 CREATE INDEX idx_plugin_records_data ON plugin_records USING GIN (data jsonb_path_ops);
 ```
 
+### Editorial Workflow Module Tables (`SPEC-012`, 5 Tables)
+
+Added by Drizzle migration `packages/core/drizzle/0003_editorial_workflow.sql` (purely additive, no SQL `ENUM`s or SQL `DEFAULT` values, UUIDv7 primary keys generated in TypeScript):
+
+```sql
+CREATE TABLE workflow_audit_logs (
+  id           uuid PRIMARY KEY NOT NULL,
+  content_id   uuid NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+  actor_id     uuid REFERENCES users(id) ON DELETE SET NULL,
+  actor_type   text NOT NULL,
+  action       text NOT NULL,
+  from_status  text,
+  to_status    text,
+  metadata     jsonb NOT NULL,
+  created_at   timestamptz NOT NULL
+);
+
+CREATE INDEX idx_workflow_audit_content_created ON workflow_audit_logs (content_id, created_at DESC);
+
+CREATE TABLE workflow_comments (
+  id           uuid PRIMARY KEY NOT NULL,
+  content_id   uuid NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+  parent_id    uuid REFERENCES workflow_comments(id) ON DELETE CASCADE,
+  author_id    uuid REFERENCES users(id) ON DELETE SET NULL,
+  kind         text NOT NULL,
+  body         text NOT NULL,
+  resolved_at  timestamptz,
+  resolved_by  uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at   timestamptz NOT NULL,
+  updated_at   timestamptz NOT NULL
+);
+
+CREATE INDEX idx_workflow_comments_content_created ON workflow_comments (content_id, created_at ASC);
+
+CREATE TABLE workflow_approvals (
+  id            uuid PRIMARY KEY NOT NULL,
+  content_id    uuid NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+  cycle_number  integer NOT NULL,
+  approver_id   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  decision      text NOT NULL,
+  note          text,
+  created_at    timestamptz NOT NULL,
+  CONSTRAINT uq_workflow_approvals_content_cycle_approver UNIQUE (content_id, cycle_number, approver_id)
+);
+
+CREATE INDEX idx_workflow_approvals_content_cycle ON workflow_approvals (content_id, cycle_number);
+
+CREATE TABLE workflow_references (
+  id          uuid PRIMARY KEY NOT NULL,
+  content_id  uuid NOT NULL REFERENCES contents(id) ON DELETE CASCADE,
+  kind        text NOT NULL,
+  url         text,
+  media_id    uuid REFERENCES media(id) ON DELETE SET NULL,
+  title       text NOT NULL,
+  note        text NOT NULL,
+  source      text NOT NULL,
+  created_by  uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at  timestamptz NOT NULL
+);
+
+CREATE INDEX idx_workflow_references_content ON workflow_references (content_id, created_at ASC);
+
+CREATE TABLE workflow_notifications (
+  id               uuid PRIMARY KEY NOT NULL,
+  content_id       uuid REFERENCES contents(id) ON DELETE SET NULL,
+  event_type       text NOT NULL,
+  recipient_email  text NOT NULL,
+  subject          text NOT NULL,
+  body_text        text NOT NULL,
+  status           text NOT NULL,
+  attempts         integer NOT NULL,
+  max_attempts     integer NOT NULL,
+  next_attempt_at  timestamptz NOT NULL,
+  last_error       text,
+  sent_at          timestamptz,
+  created_at       timestamptz NOT NULL,
+  updated_at       timestamptz NOT NULL
+);
+
+CREATE INDEX idx_workflow_notifications_dispatch ON workflow_notifications (status, next_attempt_at ASC);
+```
+
 ---
 
 ## 3. Relationship & Usage Notes
@@ -205,3 +287,4 @@ CREATE INDEX idx_plugin_records_data ON plugin_records USING GIN (data jsonb_pat
 - **Media ↔ Term:** `terms.cover_media_id` links a term's own banner/icon; `media_terms` organizes media into nested folders (`taxonomy = 'media_folder'`) or tags (`taxonomy = 'media_tag'`).
 - **Metadata & Settings isolation:** Each namespace (`'core'` or `pluginId`) owns at most one row per entity in `content_metadata` / `term_metadata` and one row in `settings`. Uninstalling a plugin cleanly removes its rows via `WHERE namespace = $1` and `WHERE plugin_id = $1`.
 - **Multi-language records (`SPEC-010`):** `contents` and `terms` each include a non-null BCP-47 `locale` column (e.g., `'en-US'`, `'th-TH'`) and a nullable UUIDv7 `translation_group_id` linking translated sibling rows. Composite unique constraints (`contents_type_locale_slug_unique` on `(type, locale, slug)` and `terms_taxonomy_locale_slug_unique` on `(taxonomy, locale, slug)`) allow identical slugs across distinct locales while preventing collisions within the same locale. Module configuration is stored in `settings` under `namespace = 'multilang'`. See [docs/guides/multilang-module.md](../guides/multilang-module.md) for the 3-step backfill migration and rollback runbook.
+- **Editorial workflow records (`SPEC-012`):** The 5 `workflow_*` tables are purely additive and owned by the built-in `workflow` core module (`packages/core/src/modules/workflow/`). `workflow_audit_logs` is append-only (no update/delete API). `workflow_approvals` enforces one vote per `(content_id, cycle_number, approver_id)` via `uq_workflow_approvals_content_cycle_approver`. `workflow_notifications` acts as a PostgreSQL-backed outbox claimed by the SMTP worker. Non-secret module configuration is stored in `settings` under `namespace = 'workflow'`; SMTP credentials are never persisted in the database and come exclusively from `NEWSDIFY_SECRET_SMTP_*` environment variables. See [docs/guides/workflow-module.md](../guides/workflow-module.md) for configuration, advisory locking, troubleshooting, and rollback.
