@@ -372,3 +372,235 @@ export async function fetchWorkflowAuditTrail(
     `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/audit`
   );
 }
+
+// ---------------------------------------------------------------------------
+// Configurable Workflow Engine (SPEC-014) — Definitions, Templates & Test Run
+// ---------------------------------------------------------------------------
+
+export const WORKFLOW_NODE_TYPES = [
+  "input",
+  "ai",
+  "triage",
+  "decision",
+  "create_article"
+] as const;
+
+export type WorkflowNodeType = (typeof WORKFLOW_NODE_TYPES)[number];
+
+export const DECISION_OPERATORS = [
+  "equals",
+  "contains",
+  "in",
+  "gt",
+  "lt",
+  "exists"
+] as const;
+
+export type DecisionOperator = (typeof DECISION_OPERATORS)[number];
+
+export interface WorkflowNodePosition {
+  x: number;
+  y: number;
+}
+
+export interface InputNodeConfig {
+  recipientAddresses?: string[];
+  contentType?: string;
+  senderAllowlist?: string[];
+  trustedFolder?: string;
+  processedFolder?: string;
+  markSeen?: boolean;
+}
+
+export interface AiNodeConfig {
+  prompt?: string;
+  generateDraft?: boolean;
+  enableWebSearch?: boolean;
+  maxUrls?: number;
+  model?: string;
+}
+
+export interface TriageNodeConfig {
+  allowedRoles?: string[];
+  instructions?: string;
+  defaultAssigneeId?: string;
+}
+
+export interface DecisionRule {
+  field: string;
+  operator: DecisionOperator;
+  value?: unknown;
+  branchKey: string;
+}
+
+export interface DecisionNodeConfig {
+  rules: DecisionRule[];
+}
+
+export interface CreateArticleNodeConfig {
+  contentType?: string;
+  defaultAuthorId?: string;
+  status?: "draft";
+}
+
+export interface WorkflowNode {
+  id: string;
+  type: WorkflowNodeType;
+  label?: string;
+  position: WorkflowNodePosition;
+  config:
+    | InputNodeConfig
+    | AiNodeConfig
+    | TriageNodeConfig
+    | DecisionNodeConfig
+    | CreateArticleNodeConfig
+    | Record<string, unknown>;
+}
+
+export interface WorkflowEdge {
+  id: string;
+  source: string;
+  target: string;
+  label?: string;
+  branchKey?: string;
+  isDefault?: boolean;
+}
+
+export interface WorkflowGraph {
+  entryNodeId: string;
+  nodes: WorkflowNode[];
+  edges: WorkflowEdge[];
+}
+
+export interface WorkflowTemplateItem {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  isDefault?: boolean;
+  graph: WorkflowGraph;
+}
+
+export interface WorkflowDefinitionItem {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  enabled: boolean;
+  isTemplate: boolean;
+  version: number;
+  graph: WorkflowGraph;
+  createdBy: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkflowDefinitionsResponse {
+  items: WorkflowDefinitionItem[];
+  imapConfigured: boolean;
+  openaiConfigured: boolean;
+}
+
+export interface CreateWorkflowDefinitionPayload {
+  slug: string;
+  name: string;
+  description?: string;
+  enabled?: boolean;
+  templateId?: string;
+  graph?: WorkflowGraph;
+}
+
+export interface UpdateWorkflowDefinitionPayload {
+  slug?: string;
+  name?: string;
+  description?: string;
+  enabled?: boolean;
+  graph?: WorkflowGraph;
+}
+
+export interface ManualWorkflowRunPayload {
+  from?: string;
+  subject?: string;
+  bodyText?: string;
+  urls?: string[];
+  instructions?: string;
+}
+
+export interface WorkflowRunItem {
+  id: string;
+  definitionId: string;
+  definitionVersion: number;
+  triggerSource: string;
+  status: string;
+  currentNodeId: string | null;
+  createdAt: string;
+}
+
+export async function fetchWorkflowTemplates(): Promise<{
+  items: WorkflowTemplateItem[];
+}> {
+  return apiFetch<{ items: WorkflowTemplateItem[] }>(
+    "/api/admin/modules/workflow/templates"
+  );
+}
+
+export async function fetchWorkflowDefinitions(): Promise<WorkflowDefinitionsResponse> {
+  return apiFetch<WorkflowDefinitionsResponse>(
+    "/api/admin/modules/workflow/definitions"
+  );
+}
+
+export async function fetchWorkflowDefinition(
+  id: string
+): Promise<WorkflowDefinitionItem> {
+  return apiFetch<WorkflowDefinitionItem>(
+    `/api/admin/modules/workflow/definitions/${encodeURIComponent(id)}`
+  );
+}
+
+export async function createWorkflowDefinition(
+  payload: CreateWorkflowDefinitionPayload
+): Promise<WorkflowDefinitionItem> {
+  return apiFetch<WorkflowDefinitionItem>(
+    "/api/admin/modules/workflow/definitions",
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+}
+
+export async function updateWorkflowDefinition(
+  id: string,
+  payload: UpdateWorkflowDefinitionPayload
+): Promise<WorkflowDefinitionItem> {
+  return apiFetch<WorkflowDefinitionItem>(
+    `/api/admin/modules/workflow/definitions/${encodeURIComponent(id)}`,
+    {
+      method: "PUT",
+      body: JSON.stringify(payload)
+    }
+  );
+}
+
+export async function deleteWorkflowDefinition(
+  id: string
+): Promise<{ deleted: boolean; id: string }> {
+  return apiFetch<{ deleted: boolean; id: string }>(
+    `/api/admin/modules/workflow/definitions/${encodeURIComponent(id)}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function runWorkflowDefinition(
+  id: string,
+  payload: ManualWorkflowRunPayload
+): Promise<WorkflowRunItem> {
+  return apiFetch<WorkflowRunItem>(
+    `/api/admin/modules/workflow/definitions/${encodeURIComponent(id)}/run`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+}
