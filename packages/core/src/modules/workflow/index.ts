@@ -11,6 +11,7 @@ import {
   createWorkflowReviewDepsFromDb,
   registerWorkflowReviewRoutes
 } from "./review-routes.js";
+import { startWorkflowScheduler } from "./scheduler.js";
 import { startWorkflowSmtpWorker } from "./smtp-worker.js";
 import { WorkflowSettingsStorage } from "./storage.js";
 
@@ -58,6 +59,7 @@ export const workflowModule: CoreModuleDefinition = {
     ctx.authorizeContentStatusChange(createWorkflowStatusGuard(ctx, storage));
     registerWorkflowAdminRoutes(ctx, storage);
     startWorkflowSmtpWorker({ ctx, storage, outbox });
+    startWorkflowScheduler({ ctx, auditStore });
     registerWorkflowAuditRoutes(ctx, auditStore);
     registerWorkflowCollaborationRoutes(
       ctx,
@@ -105,6 +107,17 @@ export {
   type WorkflowReviewSummary,
   type WorkflowTransitionEvent
 } from "./review-routes.js";
+export {
+  WORKFLOW_SCHEDULER_ADVISORY_LOCK_ID,
+  WORKFLOW_SCHEDULER_POLL_INTERVAL_MS,
+  runScheduledPublishTick,
+  startWorkflowScheduler,
+  type RunScheduledPublishTickOptions,
+  type ScheduledPublishContentRow,
+  type ScheduledPublishTickResult,
+  type SchedulerAdvisoryLock,
+  type StartWorkflowSchedulerOptions
+} from "./scheduler.js";
 export {
   WORKFLOW_SMTP_ADVISORY_LOCK_ID,
   WORKFLOW_SMTP_MAX_ATTEMPTS,
