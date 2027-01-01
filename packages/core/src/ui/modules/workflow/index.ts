@@ -1,4 +1,6 @@
 import type { AdminUiModuleDefinition } from "../index";
+import WorkflowBuilderView from "./WorkflowBuilderView.vue";
+import WorkflowDefinitionsView from "./WorkflowDefinitionsView.vue";
 import WorkflowEditorPanel from "./WorkflowEditorPanel.vue";
 import WorkflowQueueView from "./WorkflowQueueView.vue";
 import WorkflowSettingsPanel from "./WorkflowSettingsPanel.vue";
@@ -10,6 +12,11 @@ export const workflowAdminUiModule: AdminUiModuleDefinition = {
       label: "Editorial Workflow",
       to: "/workflow",
       order: 35
+    },
+    {
+      label: "Workflow Builder",
+      to: "/workflow/definitions",
+      order: 36
     }
   ],
   routes: [
@@ -17,6 +24,16 @@ export const workflowAdminUiModule: AdminUiModuleDefinition = {
       path: "/workflow",
       name: "workflow-queue",
       component: WorkflowQueueView
+    },
+    {
+      path: "/workflow/definitions",
+      name: "workflow-definitions",
+      component: WorkflowDefinitionsView
+    },
+    {
+      path: "/workflow/definitions/:id",
+      name: "workflow-builder",
+      component: WorkflowBuilderView
     },
     {
       path: "/modules/workflow/settings",
