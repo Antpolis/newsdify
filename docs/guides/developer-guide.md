@@ -88,7 +88,7 @@ pnpm newsdify plugin build plugins/<id> --out site/plugins/<id>
 Themes live under `themes/<id>/` with `theme.json`, `Layout.vue`, and root template files (`index.vue`, `home.vue`, `category.vue`, `article.vue`, `page.vue`, `404.vue`).
 
 - Use plain `<template>` HTML and `<style scoped>` CSS — page context (`site`, `article`, `page`, `articles`, `category`, `categories`, `pagination`, `route`) is provided automatically without `<script>` boilerplate.
-- Use `N`-prefixed SDK components from `@newsdify/sdk/ui`: `<NLink>`, `<NImage>`, `<NRichContent>`, `<NArticleList>`, `<NCategoryList>`, `<NPagination>`, `<NDate>`, `<NBreadcrumb>`.
+- Use `N`-prefixed SDK components from `@newsdify/sdk/ui`: `<NLink>`, `<NImage>`, `<NRichContent>`, `<NArticleList>`, `<NCategoryList>`, `<NPagination>`, `<NDate>`, `<NBreadcrumb>`, `<NMenu>`.
 
 Build, statically scan, and install into a site:
 
@@ -106,7 +106,7 @@ After updating a plugin or theme bundle, restart the site process (or trigger gr
 
 ## 4. SDK UI Components (`@newsdify/sdk/ui`)
 
-All 8 public-theme components use the `N` prefix and are registered globally in every SSR theme request:
+All 9 public-theme components use the `N` prefix and are registered globally in every SSR theme request:
 
 - [`<NLink>`](developer/components/NLink.md) — Sanitized anchor link with automatic external attributes.
 - [`<NImage>`](developer/components/NImage.md) — Image renderer from `PublicMedia` or `src`.
@@ -116,6 +116,7 @@ All 8 public-theme components use the `N` prefix and are registered globally in 
 - [`<NPagination>`](developer/components/NPagination.md) — Accessible page navigation links.
 - [`<NDate>`](developer/components/NDate.md) — UTC-formatted `<time>` element.
 - [`<NBreadcrumb>`](developer/components/NBreadcrumb.md) — Accessible breadcrumb trail.
+- [`<NMenu>`](developer/components/NMenu.md) — Managed navigation menu rendered by slug with nested items and active states.
 
 ## 5. How-To Guides
 
