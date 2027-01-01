@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { provide, toRef } from "vue";
-import { NEWSDIFY_CURRENT_ARTICLE, type ContentDto } from "../types";
+import { N_CURRENT_ARTICLE, type ContentDto } from "../types";
 
 defineOptions({ name: "NArticleLoopItem" });
 
@@ -9,7 +9,7 @@ const props = defineProps<{
   index: number;
 }>();
 
-provide(NEWSDIFY_CURRENT_ARTICLE, toRef(props, "article"));
+provide(N_CURRENT_ARTICLE, toRef(props, "article"));
 </script>
 
 <template>

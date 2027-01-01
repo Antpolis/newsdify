@@ -1,7 +1,7 @@
 import { inject } from "vue";
 import {
-  NEWSDIFY_HEAD_COLLECTOR,
-  NEWSDIFY_UI_CONTEXT,
+  N_HEAD_COLLECTOR,
+  N_UI_CONTEXT,
   type ContentContext,
   type ContentDto,
   type ContentTermDto,
@@ -35,7 +35,7 @@ function BuildPageUrl(basePath: string, page: number): string {
 
 /** Injects the current `UiContext` provided by the Newsdify renderer. */
 export function UseUiContext<T extends UiContext = UiContext>(): T {
-  const ctx = inject(NEWSDIFY_UI_CONTEXT, undefined);
+  const ctx = inject(N_UI_CONTEXT, undefined);
   if (!ctx) {
     throw new Error("NEWSDIFY_UI_CONTEXT is not provided in the current Vue component tree.");
   }
@@ -79,7 +79,7 @@ export function BuildSeoMeta(ctx: UiContext, overrides?: Partial<UiSeoMeta>): Ui
 export function UseSeoMeta(overrides?: Partial<UiSeoMeta>): UiSeoMeta {
   const ctx = UseUiContext();
   const meta = BuildSeoMeta(ctx, overrides);
-  const collector = inject(NEWSDIFY_HEAD_COLLECTOR, undefined);
+  const collector = inject(N_HEAD_COLLECTOR, undefined);
 
   if (collector) {
     const tags: string[] = [];

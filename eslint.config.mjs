@@ -133,6 +133,79 @@ const newsdifyPlugin = {
           }
         };
       }
+    },
+    "inject-sdk-key": {
+      meta: {
+        type: "problem",
+        docs: {
+          description:
+            "Require Vue inject() keys to be N_-prefixed constants imported from @newsdify/sdk."
+        },
+        schema: []
+      },
+      create(context) {
+        const rel = path.relative(context.cwd, context.filename);
+        const isSdkUiInternal = rel.startsWith(
+          `packages${path.sep}sdk${path.sep}src${path.sep}ui${path.sep}`
+        );
+        const validSdkImports = new Set();
+
+        function isAllowedSource(source) {
+          if (source === "@newsdify/sdk" || source.startsWith("@newsdify/sdk/")) return true;
+          if (
+            isSdkUiInternal &&
+            (source === "./types" ||
+              source === "./types.ts" ||
+              source === "../types" ||
+              source === "../types.ts")
+          ) {
+            return true;
+          }
+          return false;
+        }
+
+        return {
+          ImportDeclaration(node) {
+            if (!isAllowedSource(node.source.value)) return;
+            for (const spec of node.specifiers) {
+              if (spec.type === "ImportSpecifier" && spec.local?.type === "Identifier") {
+                validSdkImports.add(spec.local.name);
+              }
+            }
+          },
+          CallExpression(node) {
+            if (node.callee?.type !== "Identifier" || node.callee.name !== "inject") return;
+            const keyArg = node.arguments[0];
+            if (!keyArg) return;
+
+            let rootIdent = null;
+            if (keyArg.type === "Identifier") {
+              rootIdent = keyArg.name;
+            } else if (
+              keyArg.type === "MemberExpression" &&
+              keyArg.object?.type === "Identifier"
+            ) {
+              rootIdent = keyArg.object.name;
+            }
+
+            if (!rootIdent || !/^N_[A-Z0-9_]+$/.test(rootIdent)) {
+              context.report({
+                node: keyArg,
+                message:
+                  'inject() key must be an N_-prefixed constant (e.g. N_CURRENT_ARTICLE or N_INJECTION_KEYS.CURRENT_ARTICLE) imported from @newsdify/sdk.'
+              });
+              return;
+            }
+
+            if (!validSdkImports.has(rootIdent)) {
+              context.report({
+                node: keyArg,
+                message: `Injection key "${rootIdent}" must be imported from @newsdify/sdk.`
+              });
+            }
+          }
+        };
+      }
     }
   }
 };
@@ -328,7 +401,47 @@ export default [
       "check-file/filename-naming-convention": [
         "error",
         { "packages/sdk/src/ui/**/*.vue": "N+([A-Z])*([a-zA-Z0-9])" }
-      ]
+      ],
+      "newsdify/inject-sdk-key": "error"
+    }
+  },
+  {
+    files: ["packages/sdk/src/ui/**/*.ts"],
+    rules: {
+      "newsdify/inject-sdk-key": "error"
+    }
+  },
+  {
+    files: ["themes/**/*.vue"],
+    languageOptions: {
+      parser: vueParser,
+      parserOptions: {
+        parser: tsParser,
+        ecmaVersion: "latest",
+        sourceType: "module"
+      }
+    },
+    plugins: {
+      newsdify: newsdifyPlugin
+    },
+    rules: {
+      "newsdify/inject-sdk-key": "error"
+    }
+  },
+  {
+    files: ["themes/**/*.ts"],
+    languageOptions: {
+      parser: tsParser,
+      parserOptions: {
+        ecmaVersion: "latest",
+        sourceType: "module"
+      }
+    },
+    plugins: {
+      newsdify: newsdifyPlugin
+    },
+    rules: {
+      "newsdify/inject-sdk-key": "error"
     }
   }
 ];
