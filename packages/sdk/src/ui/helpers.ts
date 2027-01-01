@@ -1,6 +1,5 @@
-import { inject, type Ref } from "vue";
+import { inject } from "vue";
 import {
-  NEWSDIFY_CURRENT_ARTICLE,
   NEWSDIFY_HEAD_COLLECTOR,
   NEWSDIFY_UI_CONTEXT,
   type ContentContext,
@@ -33,20 +32,6 @@ function BuildPageUrl(basePath: string, page: number): string {
   const separator = base.includes("?") ? "&" : "?";
   return `${base}${separator}page=${page}`;
 }
-
-/** Injects the current article `Ref<ContentDto>` provided by `NArticleLoop`. */
-export function UseArticle(): Ref<ContentDto> {
-  const article = inject(NEWSDIFY_CURRENT_ARTICLE, null);
-  if (!article) {
-    throw new Error(
-      "useArticle() was called outside of an <NArticleLoop> / <NArticleLoopItem> tree."
-    );
-  }
-  return article;
-}
-
-/** @deprecated Prefer `useArticle()` / `UseArticle()`. */
-export const UseCurrentArticle = UseArticle;
 
 /** Injects the current `UiContext` provided by the Newsdify renderer. */
 export function UseUiContext<T extends UiContext = UiContext>(): T {

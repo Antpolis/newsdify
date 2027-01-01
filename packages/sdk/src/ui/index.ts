@@ -42,13 +42,11 @@ export const NEWSDIFY_UI_COMPONENTS: Record<string, Component> = {
 export {
   NEWSDIFY_UI_CONTEXT,
   NEWSDIFY_HEAD_COLLECTOR,
-  NEWSDIFY_CURRENT_ARTICLE
+  NEWSDIFY_CURRENT_ARTICLE,
+  NEWSDIFY_INJECTION_KEYS
 } from "./types.ts";
 export {
   UseUiContext,
-  UseArticle,
-  UseArticle as useArticle,
-  UseCurrentArticle,
   IsContentContext,
   IsTermContext,
   IsNotFoundContext,
