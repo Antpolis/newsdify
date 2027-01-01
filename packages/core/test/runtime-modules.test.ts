@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createWebsiteRuntime } from "../src/runtime.js";
 import type { CoreModuleDefinition } from "../src/interfaces/index.js";
+import { ModuleRouteError } from "../src/interfaces/index.js";
 
 test("runtime boots extraModules and isolates setup() errors in moduleErrors", async () => {
   const throwingModule: CoreModuleDefinition = {
@@ -243,4 +244,114 @@ test("moduleAdminRouter enforces CSRF on mutating methods and auth", async () =>
   } finally {
     await runtime.close();
   }
+});
+
+test("CoreModuleContext exposes read-only ctx.secrets without leaking to process.env", async () => {
+  const secretKey = "NEWSDIFY_SECRET_WORKFLOW_SMTP_PASS";
+  let hasSecret = false;
+  let secretValue: string | undefined;
+  let hasMissing = true;
+  let missingValue: string | undefined = "sentinel";
+
+  const mod: CoreModuleDefinition = {
+    id: "secrets-mod",
+    name: "Secrets Module",
+    description: "Reads internal secrets",
+    version: "1.0.0",
+    setup(ctx) {
+      hasSecret = ctx.secrets.has(secretKey);
+      secretValue = ctx.secrets.get(secretKey);
+      hasMissing = ctx.secrets.has("NEWSDIFY_SECRET_DOES_NOT_EXIST");
+      missingValue = ctx.secrets.get("NEWSDIFY_SECRET_DOES_NOT_EXIST");
+    }
+  };
+
+  const secrets = new Map([[secretKey, "s3cr3t-value"]]);
+  const runtime = createWebsiteRuntime({
+    extraModules: [mod],
+    secrets,
+    siteConfig: { modules: { "secrets-mod": { enabled: true } } }
+  });
+  await runtime.listen(0, "127.0.0.1");
+  try {
+    assert.equal(hasSecret, true);
+    assert.equal(secretValue, "s3cr3t-value");
+    assert.equal(hasMissing, false);
+    assert.equal(missingValue, undefined);
+    assert.equal(process.env[secretKey], undefined);
+  } finally {
+    await runtime.close();
+  }
+});
+
+test("ctx.onClose runs handlers sequentially before db.close() with error isolation", async () => {
+  const order: string[] = [];
+
+  const modA: CoreModuleDefinition = {
+    id: "close-a",
+    name: "Close A",
+    description: "Registers failing onClose",
+    version: "1.0.0",
+    setup(ctx) {
+      ctx.onClose(async () => {
+        order.push("a:start");
+        throw new Error("close boom");
+      });
+    }
+  };
+
+  const modB: CoreModuleDefinition = {
+    id: "close-b",
+    name: "Close B",
+    description: "Registers healthy onClose",
+    version: "1.0.0",
+    setup(ctx) {
+      ctx.onClose(() => {
+        order.push("b:done");
+      });
+    }
+  };
+
+  const fakeDb = {
+    db: undefined as unknown,
+    ping: async () => {},
+    close: async () => {
+      order.push("db:close");
+    }
+  };
+
+  const runtime = createWebsiteRuntime({
+    extraModules: [modA, modB],
+    db: fakeDb as Parameters<typeof createWebsiteRuntime>[0] extends { db?: infer D } ? D : never,
+    siteConfig: {
+      modules: {
+        "close-a": { enabled: true },
+        "close-b": { enabled: true }
+      }
+    }
+  });
+  await runtime.listen(0, "127.0.0.1");
+  await runtime.close();
+
+  assert.deepEqual(order, ["a:start", "b:done", "db:close"]);
+  const closeErrors = runtime.moduleErrors.filter((e) => e.phase === "close");
+  assert.equal(closeErrors.length, 1);
+  assert.equal(closeErrors[0].moduleId, "close-a");
+  assert.match(closeErrors[0].error, /close boom/);
+
+  // Repeated close() is idempotent
+  await runtime.close();
+  assert.deepEqual(order, ["a:start", "b:done", "db:close"]);
+});
+
+test("ModuleRouteError carries typed HTTP status and optional code", () => {
+  const err400 = new ModuleRouteError(400, "Invalid input", "INVALID_INPUT");
+  assert.equal(err400.status, 400);
+  assert.equal(err400.message, "Invalid input");
+  assert.equal(err400.code, "INVALID_INPUT");
+  assert.equal(err400.name, "ModuleRouteError");
+
+  const err409 = new ModuleRouteError(409, "Conflict");
+  assert.equal(err409.status, 409);
+  assert.equal(err409.code, undefined);
 });

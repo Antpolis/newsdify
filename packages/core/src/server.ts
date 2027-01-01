@@ -87,7 +87,8 @@ export async function startWebsiteServer(
     devThemeLoader: options.devThemeLoader,
     siteConfig: config,
     adminDistDir: options.adminDistDir,
-    uiComponents: options.uiComponents
+    uiComponents: options.uiComponents,
+    secrets
   });
 
   try {

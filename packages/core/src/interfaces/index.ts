@@ -2,6 +2,12 @@ export type { SiteConfig, DatabaseConfig, StartServerOptions } from "./server.js
 export {
   ModuleLockedError,
   ModuleNotFoundError,
+  ModuleRouteError,
+  type ModuleAdminRouteOptions,
+  type ModuleAdminRouteUser,
+  type ModuleAdminRouteRequest,
+  type ModuleAdminRouteHandler,
+  type CoreModuleSecrets,
   type ModuleConfigEntry,
   type ModuleActivationSource,
   type CoreModuleState,
