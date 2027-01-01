@@ -82,3 +82,48 @@ export async function sendWorkflowTestEmail(): Promise<WorkflowTestEmailResponse
     }
   );
 }
+
+export interface WorkflowQueueItem {
+  id: string;
+  type: string;
+  title: string;
+  slug: string;
+  status: string;
+  authorId: string | null;
+  authorName?: string | null;
+  publishedAt: string | null;
+  updatedAt: string;
+  cycleNumber: number;
+  approvalCount: number;
+  requiredApprovals: number;
+}
+
+export interface WorkflowQueueParams {
+  status?: string;
+  type?: string;
+  authorId?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface WorkflowQueueResponse {
+  items: WorkflowQueueItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export async function fetchWorkflowQueue(
+  params: WorkflowQueueParams = {}
+): Promise<WorkflowQueueResponse> {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.type) query.set("type", params.type);
+  if (params.authorId) query.set("authorId", params.authorId);
+  if (params.page) query.set("page", String(params.page));
+  if (params.pageSize) query.set("pageSize", String(params.pageSize));
+  const qs = query.toString();
+  return apiFetch<WorkflowQueueResponse>(
+    `/api/admin/modules/workflow/queue${qs ? `?${qs}` : ""}`
+  );
+}
