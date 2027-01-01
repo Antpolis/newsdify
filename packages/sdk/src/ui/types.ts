@@ -1,5 +1,5 @@
-import type { InjectionKey } from "vue";
-import type { HeadCollector, UiContext } from "@newsdify/core";
+import type { InjectionKey, Ref } from "vue";
+import type { ContentDto, HeadCollector, UiContext } from "@newsdify/core";
 
 export type {
   BaseUiContext,
@@ -29,4 +29,8 @@ export const NEWSDIFY_UI_CONTEXT: InjectionKey<UiContext> = Symbol.for(
 
 export const NEWSDIFY_HEAD_COLLECTOR: InjectionKey<HeadCollector> = Symbol.for(
   "newsdify.head_collector"
+);
+
+export const NEWSDIFY_CURRENT_ARTICLE: InjectionKey<Ref<ContentDto>> = Symbol.for(
+  "newsdify.current_article"
 );

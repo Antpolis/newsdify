@@ -3,6 +3,8 @@ import NLink from "./components/NLink.vue";
 import NImage from "./components/NImage.vue";
 import NRichContent from "./components/NRichContent.vue";
 import NArticleList from "./components/NArticleList.vue";
+import NArticleLoop from "./components/NArticleLoop.vue";
+import NArticleLoopItem from "./components/NArticleLoopItem.vue";
 import NCategoryList from "./components/NCategoryList.vue";
 import NPagination from "./components/NPagination.vue";
 import NDate from "./components/NDate.vue";
@@ -14,6 +16,8 @@ export {
   NImage,
   NRichContent,
   NArticleList,
+  NArticleLoop,
+  NArticleLoopItem,
   NCategoryList,
   NPagination,
   NDate,
@@ -26,6 +30,8 @@ export const NEWSDIFY_UI_COMPONENTS: Record<string, Component> = {
   NImage,
   NRichContent,
   NArticleList,
+  NArticleLoop,
+  NArticleLoopItem,
   NCategoryList,
   NPagination,
   NDate,
@@ -33,9 +39,14 @@ export const NEWSDIFY_UI_COMPONENTS: Record<string, Component> = {
   NFilter
 };
 
-export { NEWSDIFY_UI_CONTEXT, NEWSDIFY_HEAD_COLLECTOR } from "./types.ts";
+export {
+  NEWSDIFY_UI_CONTEXT,
+  NEWSDIFY_HEAD_COLLECTOR,
+  NEWSDIFY_CURRENT_ARTICLE
+} from "./types.ts";
 export {
   UseUiContext,
+  UseCurrentArticle,
   IsContentContext,
   IsTermContext,
   IsNotFoundContext,
