@@ -1,5 +1,6 @@
 import type { CoreModuleContext, CoreModuleDefinition } from "../../interfaces/index.js";
 import { WorkflowNotificationOutboxRepository } from "../../repo/workflow-notification-outbox.repo.js";
+import { createWorkflowAuditStore, registerWorkflowAuditRoutes } from "./audit.js";
 import { registerWorkflowAdminRoutes } from "./admin-routes.js";
 import { createWorkflowStatusGuard } from "./policy.js";
 import { startWorkflowSmtpWorker } from "./smtp-worker.js";
@@ -28,6 +29,11 @@ export const workflowModule: CoreModuleDefinition = {
       ctx.services.register("workflow.outbox", outbox);
     }
 
+    const auditStore = ctx.db ? createWorkflowAuditStore(ctx.db) : null;
+    if (auditStore) {
+      ctx.services.register("workflow.audit", auditStore);
+    }
+
     ctx.filters.add<string[]>("content.statuses", (statuses) => {
       if (!ctx.isEnabled()) {
         return statuses;
@@ -44,11 +50,22 @@ export const workflowModule: CoreModuleDefinition = {
     ctx.authorizeContentStatusChange(createWorkflowStatusGuard(ctx, storage));
     registerWorkflowAdminRoutes(ctx, storage);
     startWorkflowSmtpWorker({ ctx, storage, outbox });
+    registerWorkflowAuditRoutes(ctx, auditStore);
   }
 };
 
 export * from "./types.js";
 export * from "./validation.js";
+export {
+  createWorkflowAuditStore,
+  hydrateWorkflowAuditEntries,
+  recordWorkflowAuditEvent,
+  registerWorkflowAuditRoutes,
+  type HydratedWorkflowAuditEntry,
+  type WorkflowAuditActor,
+  type WorkflowAuditStore,
+  type WorkflowAuditUserSummary
+} from "./audit.js";
 export { WorkflowSettingsStorage } from "./storage.js";
 export {
   createWorkflowStatusGuard,
