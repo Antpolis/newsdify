@@ -238,6 +238,26 @@ export async function listPublishedArticlesByTerm(
 }
 
 export async function listCategories(db: PublicDb): Promise<TermDto[]> {
-  const rows = await db.select().from(terms).where(eq(terms.taxonomy, "category"));
-  return rows as unknown as TermDto[];
+  const [rows, countRows] = await Promise.all([
+    db.select().from(terms).where(eq(terms.taxonomy, "category")),
+    db
+      .select({
+        termId: content_terms.termId,
+        count: sql<number>`count(distinct ${content_terms.contentId})::int`
+      })
+      .from(content_terms)
+      .innerJoin(contents, eq(content_terms.contentId, contents.id))
+      .where(and(eq(contents.status, "published"), eq(contents.type, "article")))
+      .groupBy(content_terms.termId)
+  ]);
+
+  const countByTermId = new Map<string, number>();
+  for (const row of countRows) {
+    countByTermId.set(row.termId, Number(row.count ?? 0));
+  }
+
+  return (rows as unknown as TermDto[]).map((row) => ({
+    ...row,
+    articleCount: row.id ? (countByTermId.get(row.id) ?? 0) : 0
+  }));
 }

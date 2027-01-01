@@ -9,6 +9,7 @@ export interface TermDto {
   parentId: string | null;
   coverMediaId: string | null;
   cover?: MediaDto | null;
+  articleCount?: number;
   createdAt: Date;
   updatedAt: Date;
 }
