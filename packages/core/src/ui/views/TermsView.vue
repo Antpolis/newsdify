@@ -80,6 +80,7 @@ const editingId = ref<string | null>(null);
 const name = ref("");
 const slug = ref("");
 const description = ref("");
+const hasParent = ref(false);
 const parentId = ref("");
 const coverMediaId = ref("");
 
@@ -146,6 +147,61 @@ function buildRouteQuery(): Record<string, string> {
   return nextQuery;
 }
 
+interface HierarchicalTerm {
+  term: TermItem;
+  depth: number;
+  parentName: string | null;
+}
+
+const hierarchicalTerms = computed<HierarchicalTerm[]>(() => {
+  const byId = new Map<string, TermItem>();
+  const childrenByParent = new Map<string | null, TermItem[]>();
+
+  for (const t of terms.value) {
+    byId.set(t.id, t);
+  }
+
+  for (const t of terms.value) {
+    const key = t.parentId && byId.has(t.parentId) && t.parentId !== t.id ? t.parentId : null;
+    const list = childrenByParent.get(key) ?? [];
+    list.push(t);
+    childrenByParent.set(key, list);
+  }
+
+  for (const list of childrenByParent.values()) {
+    list.sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  const result: HierarchicalTerm[] = [];
+  const visited = new Set<string>();
+
+  function visit(parentKey: string | null, depth: number) {
+    for (const child of childrenByParent.get(parentKey) ?? []) {
+      if (visited.has(child.id)) continue;
+      visited.add(child.id);
+      const parent = child.parentId ? byId.get(child.parentId) : undefined;
+      result.push({
+        term: child,
+        depth,
+        parentName: parent ? parent.name : null
+      });
+      visit(child.id, depth + 1);
+    }
+  }
+
+  visit(null, 0);
+
+  // Append any cyclic orphans safely at root depth
+  for (const t of terms.value) {
+    if (!visited.has(t.id)) {
+      const parent = t.parentId ? byId.get(t.parentId) : undefined;
+      result.push({ term: t, depth: 0, parentName: parent ? parent.name : null });
+    }
+  }
+
+  return result;
+});
+
 async function loadData() {
   loading.value = true;
   error.value = "";
@@ -198,6 +254,7 @@ function resetForm() {
   name.value = "";
   slug.value = "";
   description.value = "";
+  hasParent.value = false;
   parentId.value = "";
   coverMediaId.value = "";
 }
@@ -207,6 +264,7 @@ function editTerm(term: TermItem) {
   name.value = term.name;
   slug.value = term.slug;
   description.value = term.description ?? "";
+  hasParent.value = Boolean(term.parentId);
   parentId.value = term.parentId ?? "";
   coverMediaId.value = term.coverMediaId ?? "";
 }
@@ -220,7 +278,7 @@ async function saveTerm() {
     name: name.value.trim(),
     slug: slug.value.trim() || undefined,
     description: description.value.trim() || null,
-    parentId: parentId.value || null,
+    parentId: hasParent.value && parentId.value ? parentId.value : null,
     coverMediaId: coverMediaId.value || null
   };
 
@@ -345,16 +403,26 @@ onMounted(loadData);
 
         <div class="form-row">
           <div class="form-group">
-            <label for="t-parent">Parent Term</label>
-            <AsyncEntityPicker
-              v-model="parentId"
-              input-id="t-parent"
-              :fetch-items="fetchParentTerms"
-              :hydrate-item="hydrateParentTerm"
-              :exclude-ids="excludedParentIds"
-              placeholder="Search parent term..."
-              aria-label="Parent Term"
-            />
+            <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+              <input
+                id="t-has-parent"
+                v-model="hasParent"
+                type="checkbox"
+                @change="if (!hasParent) parentId = '';"
+              />
+              <span>Hierarchical (has parent term)</span>
+            </label>
+            <div v-if="hasParent" style="margin-top: 0.5rem;">
+              <AsyncEntityPicker
+                v-model="parentId"
+                input-id="t-parent"
+                :fetch-items="fetchParentTerms"
+                :hydrate-item="hydrateParentTerm"
+                :exclude-ids="excludedParentIds"
+                placeholder="Search parent term..."
+                aria-label="Parent Term"
+              />
+            </div>
           </div>
           <div class="form-group">
             <label for="t-cover">Cover Media</label>
@@ -412,6 +480,7 @@ onMounted(loadData);
           <thead>
             <tr>
               <th>Name</th>
+              <th>Parent</th>
               <th>Slug</th>
               <th>Description</th>
               <th>Updated</th>
@@ -419,15 +488,23 @@ onMounted(loadData);
             </tr>
           </thead>
           <tbody>
-            <tr v-for="term in terms" :key="term.id">
-              <td>{{ term.name }}</td>
-              <td class="muted">{{ term.slug }}</td>
-              <td class="muted">{{ term.description || "-" }}</td>
-              <td class="muted">{{ formatDate(term.updatedAt) }}</td>
+            <tr v-for="row in hierarchicalTerms" :key="row.term.id">
+              <td :style="{ paddingLeft: `${0.75 + row.depth * 1.25}rem` }">
+                <span v-if="row.depth > 0" class="muted">{{ "— ".repeat(row.depth) }}</span>
+                {{ row.term.name }}
+              </td>
+              <td class="muted">{{ row.parentName || "-" }}</td>
+              <td class="muted">{{ row.term.slug }}</td>
+              <td class="muted">{{ row.term.description || "-" }}</td>
+              <td class="muted">{{ formatDate(row.term.updatedAt) }}</td>
               <td v-if="canMutate">
                 <div class="actions">
-                  <button type="button" class="btn btn-sm" @click="editTerm(term)">Edit</button>
-                  <button type="button" class="btn btn-sm btn-danger" @click="deleteTerm(term)">
+                  <button type="button" class="btn btn-sm" @click="editTerm(row.term)">Edit</button>
+                  <button
+                    type="button"
+                    class="btn btn-sm btn-danger"
+                    @click="deleteTerm(row.term)"
+                  >
                     Delete
                   </button>
                 </div>
