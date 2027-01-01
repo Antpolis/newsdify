@@ -7,6 +7,10 @@ import {
   registerWorkflowCollaborationRoutes
 } from "./collaboration-routes.js";
 import { createWorkflowStatusGuard } from "./policy.js";
+import {
+  createWorkflowReviewDepsFromDb,
+  registerWorkflowReviewRoutes
+} from "./review-routes.js";
 import { startWorkflowSmtpWorker } from "./smtp-worker.js";
 import { WorkflowSettingsStorage } from "./storage.js";
 
@@ -59,6 +63,10 @@ export const workflowModule: CoreModuleDefinition = {
       ctx,
       ctx.db ? createWorkflowCollaborationDeps(ctx.db) : null
     );
+    registerWorkflowReviewRoutes(
+      ctx,
+      ctx.db && storage ? createWorkflowReviewDepsFromDb(ctx.db, storage) : null
+    );
   }
 };
 
@@ -87,6 +95,16 @@ export {
   validateReferenceUrl,
   type WorkflowCollaborationDeps
 } from "./collaboration-routes.js";
+export {
+  createWorkflowReviewDepsFromDb,
+  registerWorkflowReviewRoutes,
+  type WorkflowQueueFilter,
+  type WorkflowReviewContentRecord,
+  type WorkflowReviewContentStore,
+  type WorkflowReviewDeps,
+  type WorkflowReviewSummary,
+  type WorkflowTransitionEvent
+} from "./review-routes.js";
 export {
   WORKFLOW_SMTP_ADVISORY_LOCK_ID,
   WORKFLOW_SMTP_MAX_ATTEMPTS,
