@@ -20,7 +20,9 @@ export type {
   ContentTermDto,
   ContentMediaDto,
   TermDto,
-  MediaDto
+  MediaDto,
+  ResolvedMenuDto,
+  ResolvedMenuItemDto
 } from "@newsdify/core";
 
 export type FilterRunner = (name: string, value: unknown) => unknown;

@@ -321,4 +321,55 @@ describe("createResolveContextMiddleware", () => {
     assert.equal(missingArticle.uiContext?.kind, "not_found");
     assert.equal(missingArticle.uiContext?.statusCode, 404);
   });
+
+  it("populates UiContext.menus via resolveMenus and falls back to {} on error", async () => {
+    const sampleMenu = {
+      slug: "main",
+      name: "Main Menu",
+      lang: null,
+      items: [
+        {
+          id: "item-1",
+          label: "Home",
+          url: "/",
+          type: "custom" as const,
+          target: "_self" as const,
+          children: []
+        }
+      ]
+    };
+
+    const okRes = await runMiddleware(
+      baseDeps({
+        resolveMenus: async ({ locale, requestUrl }) => {
+          assert.equal(locale, undefined);
+          assert.equal(requestUrl, "/");
+          return { main: sampleMenu };
+        }
+      }),
+      "/"
+    );
+
+    assert.equal(okRes.error, undefined);
+    assert.deepEqual(okRes.uiContext?.menus, { main: sampleMenu });
+
+    let loggedError: unknown = null;
+    const errRes = await runMiddleware(
+      baseDeps({
+        resolveMenus: async () => {
+          throw new Error("DB connection lost");
+        },
+        onMenuResolveError: (err) => {
+          loggedError = err;
+        }
+      }),
+      "/"
+    );
+
+    assert.equal(errRes.error, undefined);
+    assert.equal(errRes.uiContext?.statusCode, 200);
+    assert.deepEqual(errRes.uiContext?.menus, {});
+    assert.ok(loggedError instanceof Error);
+    assert.equal(loggedError.message, "DB connection lost");
+  });
 });

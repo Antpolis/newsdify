@@ -17,6 +17,7 @@ import { WorkflowCommentsSchema } from "./workflow-comments.schema.ts";
 import { WorkflowApprovalsSchema } from "./workflow-approvals.schema.ts";
 import { WorkflowReferencesSchema } from "./workflow-references.schema.ts";
 import { WorkflowNotificationsSchema } from "./workflow-notifications.schema.ts";
+import { MenusSchema } from "./menu.schema.ts";
 
 export {
   users,
@@ -37,7 +38,8 @@ export {
   WorkflowCommentsSchema,
   WorkflowApprovalsSchema,
   WorkflowReferencesSchema,
-  WorkflowNotificationsSchema
+  WorkflowNotificationsSchema,
+  MenusSchema
 };
 
 export const schema = {
@@ -59,5 +61,6 @@ export const schema = {
   WorkflowCommentsSchema,
   WorkflowApprovalsSchema,
   WorkflowReferencesSchema,
-  WorkflowNotificationsSchema
+  WorkflowNotificationsSchema,
+  MenusSchema
 };

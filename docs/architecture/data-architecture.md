@@ -15,7 +15,7 @@ Newsdify uses **PostgreSQL** as its sole database engine with **Drizzle ORM** (`
 
 ---
 
-## 2. Base PostgreSQL Schema (14 Tables)
+## 2. Base PostgreSQL Schema (15 Tables)
 
 ### Core Entities
 
@@ -194,6 +194,20 @@ CREATE TABLE plugin_records (
 
 CREATE INDEX idx_plugin_records_scope ON plugin_records (plugin_id, collection);
 CREATE INDEX idx_plugin_records_data ON plugin_records USING GIN (data jsonb_path_ops);
+
+CREATE TABLE menus (
+  id           uuid PRIMARY KEY NOT NULL,
+  slug         text NOT NULL UNIQUE,
+  name         text NOT NULL,
+  description  text NOT NULL,
+  lang         text,
+  items        jsonb NOT NULL,
+  metadata     jsonb NOT NULL,
+  created_at   timestamptz NOT NULL,
+  updated_at   timestamptz NOT NULL
+);
+
+CREATE INDEX idx_menus_lang ON menus (lang);
 ```
 
 ### Editorial Workflow Module Tables (`SPEC-012`, 5 Tables)
@@ -287,4 +301,4 @@ CREATE INDEX idx_workflow_notifications_dispatch ON workflow_notifications (stat
 - **Media ↔ Term:** `terms.cover_media_id` links a term's own banner/icon; `media_terms` organizes media into nested folders (`taxonomy = 'media_folder'`) or tags (`taxonomy = 'media_tag'`).
 - **Metadata & Settings isolation:** Each namespace (`'core'` or `pluginId`) owns at most one row per entity in `content_metadata` / `term_metadata` and one row in `settings`. Uninstalling a plugin cleanly removes its rows via `WHERE namespace = $1` and `WHERE plugin_id = $1`.
 - **Multi-language records (`SPEC-010`):** `contents` and `terms` each include a non-null BCP-47 `locale` column (e.g., `'en-US'`, `'th-TH'`) and a nullable UUIDv7 `translation_group_id` linking translated sibling rows. Composite unique constraints (`contents_type_locale_slug_unique` on `(type, locale, slug)` and `terms_taxonomy_locale_slug_unique` on `(taxonomy, locale, slug)`) allow identical slugs across distinct locales while preventing collisions within the same locale. Module configuration is stored in `settings` under `namespace = 'multilang'`. See [docs/guides/multilang-module.md](../guides/multilang-module.md) for the 3-step backfill migration and rollback runbook.
-- **Editorial workflow records (`SPEC-012`):** The 5 `workflow_*` tables are purely additive and owned by the built-in `workflow` core module (`packages/core/src/modules/workflow/`). `workflow_audit_logs` is append-only (no update/delete API). `workflow_approvals` enforces one vote per `(content_id, cycle_number, approver_id)` via `uq_workflow_approvals_content_cycle_approver`. `workflow_notifications` acts as a PostgreSQL-backed outbox claimed by the SMTP worker. Non-secret module configuration is stored in `settings` under `namespace = 'workflow'`; SMTP credentials are never persisted in the database and come exclusively from `NEWSDIFY_SECRET_SMTP_*` environment variables. See [docs/guides/workflow-module.md](../guides/workflow-module.md) for configuration, advisory locking, troubleshooting, and rollback.
+- **Navigation menus (`SPEC-013`):** Added by Drizzle migration `packages/core/drizzle/0004_menus.sql`. `menus` stores site navigation trees (`items` jsonb, max depth 5 enforced in TypeScript) with a unique `slug` and optional nullable `lang` column so multi-language sites can maintain separate language-specific menus. *Documented exception to separate `*_metadata` tables:* Unlike high-volume `contents` and `terms`, a site typically has very few menus (2–20 rows) and SSR always loads them whole, so namespaced `metadata jsonb` is stored inline to avoid an extra join on every SSR request while preserving namespace isolation (`metadata[namespace]`).

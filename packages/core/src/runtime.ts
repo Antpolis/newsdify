@@ -59,12 +59,18 @@ import { AuthController } from "./controllers/api/AuthController.js";
 import { ContentController } from "./controllers/api/ContentController.js";
 import { HealthController } from "./controllers/api/HealthController.js";
 import { MediaController } from "./controllers/api/MediaController.js";
+import { MenuController } from "./controllers/api/MenuController.js";
 import { MetaController } from "./controllers/api/MetaController.js";
 import { TermController } from "./controllers/api/TermController.js";
 import { ModulesController } from "./controllers/api/ModulesController.js";
 import { SettingsController } from "./controllers/api/SettingsController.js";
 import { UserController } from "./controllers/api/UserController.js";
 import { SettingsRepository } from "./repo/settings.repo.js";
+import { MenuRepository } from "./repo/menu.repo.js";
+import { MenuEventHook } from "./hooks/event/menu-event.hook.js";
+import { MenuFilterHook } from "./hooks/filter/menu-filter.hook.js";
+import { MenuService } from "./service/menu.service.js";
+import type { ResolvedMenuDto } from "./dto/menu.dto.js";
 
 export const RESERVED_CORE_PREFIXES = [
   "/health",
@@ -765,6 +771,13 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       emitEvent
     });
 
+    const menuController = p.injector.get<MenuController>(MenuController);
+    menuController?.setDependencies({
+      db: db?.db,
+      applyFilters,
+      emitEvent
+    });
+
     const contentController = p.injector.get<ContentController>(ContentController);
     contentController?.setDependencies({
       db: db?.db,
@@ -1016,7 +1029,29 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
           .where(whereClause);
         return { items: items as unknown as ContentDto[], total: countRow?.count ?? 0 };
       },
-      listCategories: async (locale) => (db ? listCategories(db.db, locale) : [])
+      listCategories: async (locale) => (db ? listCategories(db.db, locale) : []),
+      resolveMenus: async ({ locale, requestUrl }) => {
+        if (!db) return {};
+        const menuService = new MenuService(
+          new MenuRepository(db.db),
+          new MenuEventHook(),
+          new MenuFilterHook()
+        );
+        const menus = await menuService.resolvePublicMenus({ locale, requestUrl });
+        const filtered = await applyFilters("menu.resolve", {
+          menus,
+          locale,
+          requestUrl
+        });
+        return filtered && typeof filtered === "object" && "menus" in filtered && filtered.menus
+          ? (filtered.menus as Record<string, ResolvedMenuDto>)
+          : menus;
+      },
+      onMenuResolveError: (err) => {
+        log("error", "Failed to resolve public menus", {
+          error: err instanceof Error ? err.message : String(err)
+        });
+      }
     });
 
     const redirectMiddleware = createRedirectMiddleware();
