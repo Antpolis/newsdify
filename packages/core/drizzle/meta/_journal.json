@@ -29,6 +29,13 @@
       "when": 1798750000000,
       "tag": "0003_editorial_workflow",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798800000000,
+      "tag": "0004_workflow_engine",
+      "breakpoints": true
     }
   ]
 }
