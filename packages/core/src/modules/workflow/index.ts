@@ -2,8 +2,10 @@ import type { CoreModuleContext, CoreModuleDefinition } from "../../interfaces/i
 import { WorkflowDefinitionRepository } from "../../repo/workflow-definition.repo.js";
 import { WorkflowNotificationOutboxRepository } from "../../repo/workflow-notification-outbox.repo.js";
 import { WorkflowRunRepository } from "../../repo/workflow-run.repo.js";
+import { WorkflowRunStepRepository } from "../../repo/workflow-run-step.repo.js";
 import { registerWorkflowAdminRoutes } from "./admin-routes.js";
 import { registerWorkflowDefinitionRoutes } from "./engine/definition-routes.js";
+import { registerWorkflowRunRoutes } from "./engine/run-routes.js";
 import { createWorkflowAuditStore, registerWorkflowAuditRoutes } from "./audit.js";
 import {
   createWorkflowCollaborationDeps,
@@ -94,7 +96,9 @@ export const workflowModule: CoreModuleDefinition = {
     registerWorkflowReviewRoutes(ctx, reviewDeps);
     const definitionRepo = ctx.db ? new WorkflowDefinitionRepository(ctx.db) : null;
     const runRepo = ctx.db ? new WorkflowRunRepository(ctx.db) : null;
+    const stepRepo = ctx.db ? new WorkflowRunStepRepository(ctx.db) : null;
     registerWorkflowDefinitionRoutes(ctx, { definitionRepo, runRepo });
+    registerWorkflowRunRoutes(ctx, { runRepo, stepRepo });
   }
 };
 
@@ -125,6 +129,13 @@ export {
   type WorkflowDefinitionRouteRepo,
   type WorkflowRunRouteRepo
 } from "./engine/definition-routes.js";
+export {
+  canRoleTriageRun,
+  registerWorkflowRunRoutes,
+  type WorkflowRunInspectionRepo,
+  type WorkflowRunRouteDeps,
+  type WorkflowRunStepInspectionRepo
+} from "./engine/run-routes.js";
 export {
   WORKFLOW_AUTHOR_NOTIFICATION_ACTIONS,
   createWorkflowNotificationHandlers,
