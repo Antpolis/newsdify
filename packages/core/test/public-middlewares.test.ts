@@ -286,6 +286,105 @@ describe("createPrivateRouteGuardMiddleware", () => {
     assert.equal(req.uiContext?.kind, "content");
     assert.equal(res.setHeadersMap["cache-control"], "private, no-store");
   });
+
+  it("bypasses authenticate for published content with past or null publishedAt", async () => {
+    for (const publishedAt of [null, "2020-01-01T00:00:00.000Z"]) {
+      let authCalled = false;
+      const mw = createPrivateRouteGuardMiddleware({
+        authenticate: async () => {
+          authCalled = true;
+          return null;
+        }
+      });
+      const req = makeMockReq({
+        uiContext: makeContentContext({
+          data: {
+            id: "pub-1",
+            type: "article",
+            slug: "pub",
+            title: "Published",
+            excerpt: "",
+            body: "",
+            status: "published",
+            publishedAt
+          }
+        })
+      });
+      const res = makeMockRes();
+      const result = await invokeMiddleware(mw, req, res);
+      assert.equal(result.nextCalled, true);
+      assert.equal(authCalled, false);
+      assert.equal(req.uiContext?.kind, "content");
+      assert.equal(req.uiContext?.statusCode, 200);
+    }
+  });
+
+  it("returns 404 to unauthenticated visitors for future-dated published and scheduled content", async () => {
+    const futureIso = new Date(Date.now() + 86_400_000).toISOString();
+    const cases = [
+      { status: "published", publishedAt: futureIso },
+      { status: "scheduled", publishedAt: futureIso },
+      { status: "scheduled", publishedAt: null }
+    ];
+
+    for (const c of cases) {
+      const mw = createPrivateRouteGuardMiddleware({
+        authenticate: async () => null
+      });
+      const req = makeMockReq({
+        uiContext: makeContentContext({
+          data: {
+            id: "future-1",
+            type: "article",
+            slug: "future",
+            title: "Future",
+            excerpt: "",
+            body: "",
+            status: c.status,
+            publishedAt: c.publishedAt
+          }
+        })
+      });
+      const res = makeMockRes();
+      const result = await invokeMiddleware(mw, req, res);
+      assert.equal(result.nextCalled, true);
+      assert.equal(req.uiContext?.kind, "not_found");
+      assert.equal(req.uiContext?.statusCode, 404);
+      assert.equal(req.uiContext?.data, null);
+    }
+  });
+
+  it("allows authenticated preview for future-dated published and scheduled content with private, no-store", async () => {
+    const futureIso = new Date(Date.now() + 86_400_000).toISOString();
+    for (const status of ["published", "scheduled"]) {
+      const mw = createPrivateRouteGuardMiddleware({
+        authenticate: async () => ({
+          sessionId: "sess-1",
+          user: { id: "u-1", email: "editor@example.com", name: "Editor", role: "editor" }
+        })
+      });
+      const req = makeMockReq({
+        uiContext: makeContentContext({
+          data: {
+            id: "future-1",
+            type: "article",
+            slug: "future",
+            title: "Future",
+            excerpt: "",
+            body: "",
+            status,
+            publishedAt: futureIso
+          }
+        })
+      });
+      const res = makeMockRes();
+      const result = await invokeMiddleware(mw, req, res);
+      assert.equal(result.nextCalled, true);
+      assert.equal(req.uiContext?.kind, "content");
+      assert.equal(req.uiContext?.statusCode, 200);
+      assert.equal(res.setHeadersMap["cache-control"], "private, no-store");
+    }
+  });
 });
 
 describe("createPluginPublicMiddlewareRunner", () => {
