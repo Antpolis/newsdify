@@ -46,6 +46,8 @@ export {
 } from "./types.ts";
 export {
   UseUiContext,
+  UseArticle,
+  UseArticle as useArticle,
   UseCurrentArticle,
   IsContentContext,
   IsTermContext,

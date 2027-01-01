@@ -34,15 +34,18 @@ function BuildPageUrl(basePath: string, page: number): string {
 }
 
 /** Injects the current article `Ref<ContentDto>` provided by `NArticleLoop`. */
-export function UseCurrentArticle(): Ref<ContentDto> {
+export function UseArticle(): Ref<ContentDto> {
   const article = inject(NEWSDIFY_CURRENT_ARTICLE, null);
   if (!article) {
     throw new Error(
-      "UseCurrentArticle() was called outside of an <NArticleLoop> / <NArticleLoopItem> tree."
+      "useArticle() was called outside of an <NArticleLoop> / <NArticleLoopItem> tree."
     );
   }
   return article;
 }
+
+/** @deprecated Prefer `useArticle()` / `UseArticle()`. */
+export const UseCurrentArticle = UseArticle;
 
 /** Injects the current `UiContext` provided by the Newsdify renderer. */
 export function UseUiContext<T extends UiContext = UiContext>(): T {
