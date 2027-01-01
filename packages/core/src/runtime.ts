@@ -9,17 +9,22 @@ import express, { type Express } from "express";
 import { PlatformExpress } from "@tsed/platform-express";
 import { PlatformBuilder } from "@tsed/platform-http";
 import type { Component } from "vue";
-import type {
-  CoreModuleContext,
-  CoreModuleDefinition,
-  CoreModuleErrorRecord,
-  EventCallback,
-  FilterCallback,
-  PluginContext,
-  PluginDefinition,
-  PluginManifest,
-  PublicMiddlewareHandler,
-  RouteHandler
+import {
+  ModuleRouteError,
+  type ContentStatusAuthorizationContext,
+  type ContentStatusAuthorizationGuard,
+  type CoreModuleContext,
+  type CoreModuleDefinition,
+  type CoreModuleErrorRecord,
+  type EventCallback,
+  type FilterCallback,
+  type ModuleAdminRouteHandler,
+  type ModuleAdminRouteOptions,
+  type PluginContext,
+  type PluginDefinition,
+  type PluginManifest,
+  type PublicMiddlewareHandler,
+  type RouteHandler
 } from "./interfaces/index.js";
 import { requireAdminAuth, verifyCsrfRequest } from "./admin/auth.js";
 import { BUILT_IN_MODULES, ModuleManager } from "./modules/index.js";
@@ -113,6 +118,7 @@ export interface WebsiteRuntimeOptions {
   adminDistDir?: string;
   uiComponents?: Record<string, Component>;
   extraModules?: readonly CoreModuleDefinition[];
+  secrets?: ReadonlyMap<string, string>;
 }
 
 function resolveDefaultAdminDistDir(): string | undefined {
@@ -141,6 +147,7 @@ export interface WebsiteRuntime {
   markReady(): void;
   emitEvent<T = unknown>(event: string, payload: T): Promise<void>;
   applyFilters<T = unknown>(hook: string, initialValue: T): Promise<T>;
+  authorizeContentStatusChange(context: ContentStatusAuthorizationContext): Promise<void>;
   getService<T = unknown>(name: string): T | undefined;
   listen(port: number, host?: string): Promise<Server>;
   close(): Promise<void>;
@@ -217,8 +224,15 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
 
   const eventListeners = new Map<string, RegisteredEventListener[]>();
   const filterHandlers = new Map<string, RegisteredFilterHandler[]>();
+  const contentStatusGuards: Array<{
+    moduleId: string;
+    guard: ContentStatusAuthorizationGuard;
+    isEnabled: () => boolean;
+  }> = [];
   const publicMiddlewares: RegisteredPluginPublicMiddleware[] = [];
   const services = new Map<string, unknown>();
+  const moduleSecrets: ReadonlyMap<string, string> = options?.secrets ?? new Map<string, string>();
+  const closeHandlers: Array<{ moduleId: string; handler: () => void | Promise<void> }> = [];
 
   let isReady = false;
   let server: Server | undefined;
@@ -266,6 +280,15 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       }
     }
     return current;
+  }
+
+  async function authorizeContentStatusChange(
+    context: ContentStatusAuthorizationContext
+  ): Promise<void> {
+    for (const { guard, isEnabled } of contentStatusGuards) {
+      if (!isEnabled()) continue;
+      await guard(context);
+    }
   }
 
   function registerModulePublicRoute(
@@ -335,10 +358,12 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     moduleId: string,
     method: "get" | "post" | "put" | "patch" | "delete",
     routePath: string,
-    handler: RouteHandler
+    handler: ModuleAdminRouteHandler,
+    routeOptions?: ModuleAdminRouteOptions
   ) {
     const normalizedPath = routePath.startsWith("/") ? routePath : `/${routePath}`;
     const fullPath = `/${moduleId}${normalizedPath}`;
+    const allowedRoles = routeOptions?.allowedRoles ?? ["admin", "editor"];
 
     moduleAdminRouter[method](fullPath, async (req, res) => {
       if (!verifyCsrfRequest(req)) {
@@ -347,7 +372,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
       }
       const session = await requireAdminAuth(db?.db, req, res);
       if (!session) return;
-      if (session.user.role !== "admin" && session.user.role !== "editor") {
+      if (!allowedRoles.includes(session.user.role)) {
         res.status(403).json({ error: "Forbidden" });
         return;
       }
@@ -359,10 +384,19 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         const result = await handler({
           params: (req.params as Record<string, string>) ?? {},
           query: (req.query as Record<string, unknown>) ?? {},
-          body: req.body
+          body: req.body,
+          user: { id: session.user.id, role: session.user.role }
         });
         res.json(result);
       } catch (err) {
+        if (err instanceof ModuleRouteError) {
+          res.status(err.status).json({
+            error: err.message,
+            ...(err.code ? { code: err.code } : {}),
+            moduleId
+          });
+          return;
+        }
         recordModuleError(moduleId, "route", `/api/admin/modules${fullPath}`, err);
         res.status(500).json({ error: "Module route error", moduleId });
       }
@@ -470,6 +504,20 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
         siteConfig: options?.siteConfig ?? {},
         moduleConfig: (options?.siteConfig?.modules?.[def.id] as Record<string, unknown>) ?? {},
         isEnabled: () => moduleManager.isModuleEnabled(def.id),
+        secrets: {
+          get: (key) => moduleSecrets.get(key),
+          has: (key) => moduleSecrets.has(key)
+        },
+        onClose: (handler) => {
+          closeHandlers.push({ moduleId: def.id, handler });
+        },
+        authorizeContentStatusChange: (guard) => {
+          contentStatusGuards.push({
+            moduleId: def.id,
+            guard,
+            isEnabled: () => moduleManager.isModuleEnabled(def.id)
+          });
+        },
         events: {
           on: (event, handler) => {
             const list = eventListeners.get(event) ?? [];
@@ -500,11 +548,16 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
           use: (routePath, handler) => registerModulePublicUse(def.id, routePath, handler)
         },
         adminRoutes: {
-          get: (routePath, handler) => registerModuleAdminRoute(def.id, "get", routePath, handler),
-          post: (routePath, handler) => registerModuleAdminRoute(def.id, "post", routePath, handler),
-          put: (routePath, handler) => registerModuleAdminRoute(def.id, "put", routePath, handler),
-          patch: (routePath, handler) => registerModuleAdminRoute(def.id, "patch", routePath, handler),
-          delete: (routePath, handler) => registerModuleAdminRoute(def.id, "delete", routePath, handler)
+          get: (routePath, handler, routeOptions) =>
+            registerModuleAdminRoute(def.id, "get", routePath, handler, routeOptions),
+          post: (routePath, handler, routeOptions) =>
+            registerModuleAdminRoute(def.id, "post", routePath, handler, routeOptions),
+          put: (routePath, handler, routeOptions) =>
+            registerModuleAdminRoute(def.id, "put", routePath, handler, routeOptions),
+          patch: (routePath, handler, routeOptions) =>
+            registerModuleAdminRoute(def.id, "patch", routePath, handler, routeOptions),
+          delete: (routePath, handler, routeOptions) =>
+            registerModuleAdminRoute(def.id, "delete", routePath, handler, routeOptions)
         },
         publicMiddlewares: {
           use: (handler) => {
@@ -716,7 +769,8 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     contentController?.setDependencies({
       db: db?.db,
       applyFilters,
-      emitEvent
+      emitEvent,
+      authorizeStatusChange: authorizeContentStatusChange
     });
 
     const settingsController = p.injector.get<SettingsController>(SettingsController);
@@ -1082,6 +1136,15 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
   }
 
   async function close(): Promise<void> {
+    const handlersToRun = closeHandlers.splice(0, closeHandlers.length);
+    for (const { moduleId, handler } of handlersToRun) {
+      try {
+        await handler();
+      } catch (err) {
+        recordModuleError(moduleId, "close", moduleId, err);
+      }
+    }
+
     const s = server;
     const p = platform;
     const activeDb = db;
@@ -1119,6 +1182,7 @@ export function createWebsiteRuntime(options?: WebsiteRuntimeOptions): WebsiteRu
     },
     emitEvent,
     applyFilters,
+    authorizeContentStatusChange,
     getService: <T = unknown>(name: string) => services.get(name) as T | undefined,
     listen,
     close

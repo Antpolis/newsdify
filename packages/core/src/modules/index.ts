@@ -1,7 +1,11 @@
 import type { CoreModuleDefinition } from "../interfaces/index.js";
 import { seoModule } from "./seo/index.js";
+import { workflowModule } from "./workflow/index.js";
 
-export const BUILT_IN_MODULES: readonly CoreModuleDefinition[] = [seoModule];
+export const BUILT_IN_MODULES: readonly CoreModuleDefinition[] = [
+  seoModule,
+  workflowModule
+];
 
 export {
   ModuleManager,

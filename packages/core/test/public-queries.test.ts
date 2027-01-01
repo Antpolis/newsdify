@@ -16,6 +16,7 @@ function createMockDb(resolver: (table: unknown, callIndex: number, shape?: unkn
   const recorded: Array<{
     table: unknown;
     shape: unknown;
+    whereClause?: unknown;
     hasWhere: boolean;
     hasOrderBy: boolean;
     limit?: number;
@@ -43,8 +44,12 @@ function createMockDb(resolver: (table: unknown, callIndex: number, shape?: unkn
         innerJoin() {
           return builder;
         },
-        where() {
+        where(clause?: unknown) {
+          entry.whereClause = clause;
           entry.hasWhere = true;
+          return builder;
+        },
+        groupBy() {
           return builder;
         },
         orderBy() {
@@ -302,7 +307,7 @@ describe("public-queries", () => {
     const { db } = createMockDb((table) => (table === terms ? [cat] : []));
 
     assert.deepEqual(await findTermByTaxonomyAndSlug(db, "category", "news"), cat);
-    assert.deepEqual(await listCategories(db), [cat]);
+    assert.deepEqual(await listCategories(db), [{ ...cat, articleCount: 0 }]);
   });
 
   it("prefixes relative media.path with /uploads/ without double-prefixing", async () => {
@@ -346,5 +351,50 @@ describe("public-queries", () => {
     assert.equal(result.items[1]?.coverMedia?.url, "/uploads/2026/img2.jpg");
     assert.equal(result.items[2]?.coverMedia?.url, "/uploads/already.jpg");
     assert.equal(result.items[3]?.coverMedia?.url, "/uploads/already2.jpg");
+  });
+
+  it("applies publishedAt IS NULL OR publishedAt <= NOW guard in listPublishedArticles, listPublishedArticlesByTerm, and listCategories", async () => {
+    const { PgDialect } = await import("drizzle-orm/pg-core");
+    const dialect = new PgDialect();
+
+    const { db, recorded } = createMockDb((table, _idx, shape) => {
+      if (table === contents && shape && typeof shape === "object" && "count" in shape) {
+        return [{ count: 0 }];
+      }
+      if (table === content_terms && shape && typeof shape === "object" && "count" in shape) {
+        return [{ count: 0 }];
+      }
+      return [];
+    });
+
+    await listPublishedArticles(db, { page: 1, perPage: 10 });
+    await listPublishedArticlesByTerm(db, { termId: "t1", page: 1, perPage: 10 });
+    await listCategories(db);
+
+    const contentListQuery = recorded.find((r) => r.table === contents && !r.shape);
+    const termListQuery = recorded.find(
+      (r) => r.table === content_terms && r.shape && typeof r.shape === "object" && "content" in r.shape
+    );
+    const categoryCountQuery = recorded.find(
+      (r) => r.table === content_terms && r.shape && typeof r.shape === "object" && "termId" in r.shape
+    );
+
+    for (const [name, entry] of [
+      ["listPublishedArticles", contentListQuery],
+      ["listPublishedArticlesByTerm", termListQuery],
+      ["listCategories", categoryCountQuery]
+    ] as const) {
+      assert.ok(entry?.whereClause, `${name} must pass a where clause`);
+      const compiled = dialect.sqlToQuery(entry.whereClause as Parameters<typeof dialect.sqlToQuery>[0]);
+      assert.match(
+        compiled.sql,
+        /"published_at" is null or "contents"\."published_at" <=/i,
+        `${name} SQL should guard publishedAt IS NULL OR <= now; got: ${compiled.sql}`
+      );
+      assert.ok(
+        compiled.params.some((p) => p instanceof Date || typeof p === "string"),
+        `${name} SQL should include a timestamp param`
+      );
+    }
   });
 });

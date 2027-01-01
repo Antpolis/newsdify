@@ -1,4 +1,4 @@
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import type { DatabaseConnection } from "../db/client.js";
 import { content_terms, contents, media, redirects, terms, users } from "../db/schema/index.js";
 import type { ContentDto, ContentTermDto } from "../dto/content.dto.js";
@@ -174,12 +174,20 @@ export async function findContentByTypeAndSlug(
   return hydrated ?? null;
 }
 
+function publishedVisibilityFilter(now: Date = new Date()) {
+  return or(isNull(contents.publishedAt), lte(contents.publishedAt, now))!;
+}
+
 export async function listPublishedArticles(
   db: PublicDb,
   params: { page: number; perPage: number; locale?: string }
 ): Promise<ListPublishedResult> {
   const offset = (params.page - 1) * params.perPage;
-  const conditions = [eq(contents.status, "published"), eq(contents.type, "article")];
+  const conditions = [
+    eq(contents.status, "published"),
+    eq(contents.type, "article"),
+    publishedVisibilityFilter()
+  ];
   if (params.locale) {
     conditions.push(eq(contents.locale, params.locale));
   }
@@ -227,7 +235,8 @@ export async function listPublishedArticlesByTerm(
   const conditions = [
     eq(content_terms.termId, params.termId),
     eq(contents.status, "published"),
-    eq(contents.type, "article")
+    eq(contents.type, "article"),
+    publishedVisibilityFilter()
   ];
   if (params.locale) {
     conditions.push(eq(contents.locale, params.locale));
@@ -257,7 +266,11 @@ export async function listPublishedArticlesByTerm(
 
 export async function listCategories(db: PublicDb, locale?: string): Promise<TermDto[]> {
   const termConditions = [eq(terms.taxonomy, "category")];
-  const contentConditions = [eq(contents.status, "published"), eq(contents.type, "article")];
+  const contentConditions = [
+    eq(contents.status, "published"),
+    eq(contents.type, "article"),
+    publishedVisibilityFilter()
+  ];
   if (locale) {
     termConditions.push(eq(terms.locale, locale));
     contentConditions.push(eq(contents.locale, locale));

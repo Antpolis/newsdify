@@ -6,7 +6,8 @@ import { authState, canEditContent } from "../auth";
 import AsyncEntityPicker, { type EntityPickerItem } from "../components/AsyncEntityPicker.vue";
 import RichTextEditor from "../components/RichTextEditor.vue";
 import { metaState } from "../meta";
-import { getEnabledContentEditorPanels } from "../modules";
+import { getEnabledContentEditorPanels, isModuleEnabled } from "../modules";
+import { fetchWorkflowSettings, type WorkflowSettings } from "../modules/workflow/api";
 import MultiLangContentPanel from "../multilang/MultiLangContentPanel.vue";
 
 interface UserItem {
@@ -113,6 +114,8 @@ const slug = ref("");
 const excerpt = ref("");
 const bodyHtml = ref("");
 const status = ref("draft");
+const originalStatus = ref("draft");
+const workflowSettings = ref<WorkflowSettings | null>(null);
 const coverMediaId = ref("");
 const authorId = ref<string | null>(null);
 const selectedAuthorId = ref("");
@@ -146,6 +149,24 @@ const success = ref("");
 const isAdmin = computed(() => authState.user?.role === "admin");
 const readOnly = computed(() => !isNew.value && !canEditContent(authorId.value));
 const contentEditorPanels = computed(() => getEnabledContentEditorPanels());
+
+const availableStatusOptions = computed(() => {
+  if (!isModuleEnabled("workflow") || !workflowSettings.value) {
+    return metaState.contentStatuses;
+  }
+  if (!workflowSettings.value.enabledContentTypes.includes(type.value)) {
+    return metaState.contentStatuses;
+  }
+  const role = authState.user?.role ?? "";
+  const allowed = new Set(workflowSettings.value.roleStatusPermissions[role] ?? []);
+  // Post-publish edit exception: when already published, allow keeping published or demoting to draft.
+  if (originalStatus.value === "published") {
+    allowed.add("published");
+    allowed.add("draft");
+  }
+  allowed.add(status.value);
+  return metaState.contentStatuses.filter((st) => allowed.has(st.name));
+});
 
 const initialTermItems = computed<EntityPickerItem[]>(() =>
   linkedTerms.value
@@ -294,6 +315,7 @@ async function loadContent() {
   excerpt.value = record.excerpt ?? "";
   bodyHtml.value = record.body || record.bodyText || "";
   status.value = record.status;
+  originalStatus.value = record.status;
   authorId.value = record.authorId;
   selectedAuthorId.value = record.authorId ?? "";
   originalPublishedAt.value = record.publishedAt ?? null;
@@ -372,6 +394,7 @@ async function save() {
       });
       authorId.value = updated.authorId ?? authorId.value;
       selectedAuthorId.value = updated.authorId ?? selectedAuthorId.value;
+      originalStatus.value = updated.status;
       originalPublishedAt.value = updated.publishedAt ?? null;
       publishedAtInput.value = toDateTimeLocal(updated.publishedAt);
       originalPublishedAtInput.value = publishedAtInput.value;
@@ -389,6 +412,14 @@ onMounted(async () => {
   error.value = "";
   try {
     await loadContent();
+    if (isModuleEnabled("workflow")) {
+      try {
+        const res = await fetchWorkflowSettings();
+        workflowSettings.value = res.settings;
+      } catch {
+        workflowSettings.value = null;
+      }
+    }
   } catch (err) {
     error.value = err instanceof ApiError ? err.message : "Failed to load editor";
   } finally {
@@ -435,7 +466,7 @@ onMounted(async () => {
         <div class="form-group">
           <label for="c-status">Status</label>
           <select id="c-status" v-model="status" :disabled="readOnly">
-            <option v-for="st in metaState.contentStatuses" :key="st.name" :value="st.name">
+            <option v-for="st in availableStatusOptions" :key="st.name" :value="st.name">
               {{ st.label }}
             </option>
           </select>

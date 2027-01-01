@@ -1,0 +1,374 @@
+import { apiFetch } from "../../api";
+
+export const WORKFLOW_ROLES = ["admin", "editor", "author"] as const;
+
+export const WORKFLOW_STATUS_OPTIONS = [
+  "draft",
+  "in_review",
+  "changes_requested",
+  "approved",
+  "scheduled",
+  "published"
+] as const;
+
+export type WorkflowStatusOption = (typeof WORKFLOW_STATUS_OPTIONS)[number];
+
+export interface WorkflowSmtpSettings {
+  enabled: boolean;
+  host: string;
+  port: number;
+  secure: boolean;
+  username: string;
+  fromEmail: string;
+  fromName: string;
+}
+
+export interface WorkflowSettings {
+  enabledContentTypes: string[];
+  roleStatusPermissions: Record<string, string[]>;
+  approverRoles: string[];
+  requiredApprovals: number;
+  smtp: WorkflowSmtpSettings;
+}
+
+export interface WorkflowSettingsResponse {
+  settings: WorkflowSettings;
+  smtpConfigured: boolean;
+}
+
+export interface WorkflowTestEmailResponse {
+  ok: boolean;
+  message?: string;
+}
+
+export interface WorkflowApprovalItem {
+  id: string;
+  contentId: string;
+  cycleNumber: number;
+  approverId: string;
+  decision: "approved" | "changes_requested";
+  note: string | null;
+  createdAt: string;
+}
+
+export interface WorkflowReviewSummary {
+  contentId: string;
+  type: string;
+  slug: string;
+  title: string;
+  status: string;
+  authorId: string | null;
+  publishedAt: string | null;
+  updatedAt: string;
+  cycleNumber: number;
+  approvalCount: number;
+  requiredApprovals: number;
+  approvals: WorkflowApprovalItem[];
+  allowedActions: string[];
+}
+
+export interface WorkflowCommentAuthor {
+  id: string;
+  name: string;
+  email: string;
+}
+
+export interface WorkflowCommentItem {
+  id: string;
+  contentId: string;
+  parentId: string | null;
+  authorId: string | null;
+  kind: string;
+  body: string;
+  resolvedAt: string | null;
+  resolvedBy: string | null;
+  createdAt: string;
+  author?: WorkflowCommentAuthor | null;
+}
+
+export interface WorkflowReferenceMedia {
+  id: string;
+  path?: string;
+  url?: string;
+  alt?: string;
+  mimeType?: string;
+}
+
+export interface WorkflowReferenceItem {
+  id: string;
+  contentId: string;
+  kind: "url" | "media";
+  url: string | null;
+  mediaId: string | null;
+  title: string;
+  note: string;
+  createdBy: string | null;
+  createdAt: string;
+  media?: WorkflowReferenceMedia | null;
+}
+
+export interface WorkflowAuditActor {
+  id: string | null;
+  type: "user" | "system";
+  name: string | null;
+  email: string | null;
+}
+
+export interface WorkflowAuditEntry {
+  id: string;
+  contentId: string;
+  actorId: string | null;
+  actorType: "user" | "system";
+  action: string;
+  fromStatus: string | null;
+  toStatus: string | null;
+  metadata: Record<string, unknown>;
+  createdAt: string;
+  actor: WorkflowAuditActor;
+}
+
+export const DEFAULT_WORKFLOW_SETTINGS: WorkflowSettings = {
+  enabledContentTypes: ["article"],
+  roleStatusPermissions: {
+    admin: [...WORKFLOW_STATUS_OPTIONS, "archived"],
+    editor: [...WORKFLOW_STATUS_OPTIONS],
+    author: ["draft", "in_review"]
+  },
+  approverRoles: ["admin", "editor"],
+  requiredApprovals: 1,
+  smtp: {
+    enabled: false,
+    host: "",
+    port: 587,
+    secure: false,
+    username: "",
+    fromEmail: "",
+    fromName: "Newsdify Editorial"
+  }
+};
+
+export async function fetchWorkflowSettings(): Promise<WorkflowSettingsResponse> {
+  return apiFetch<WorkflowSettingsResponse>("/api/admin/modules/workflow/settings");
+}
+
+export async function updateWorkflowSettings(
+  settings: WorkflowSettings
+): Promise<WorkflowSettingsResponse> {
+  return apiFetch<WorkflowSettingsResponse>("/api/admin/modules/workflow/settings", {
+    method: "PUT",
+    body: JSON.stringify(settings)
+  });
+}
+
+export async function sendWorkflowTestEmail(): Promise<WorkflowTestEmailResponse> {
+  return apiFetch<WorkflowTestEmailResponse>(
+    "/api/admin/modules/workflow/settings/test-email",
+    {
+      method: "POST"
+    }
+  );
+}
+
+export interface WorkflowQueueItem {
+  id: string;
+  type: string;
+  title: string;
+  slug: string;
+  status: string;
+  authorId: string | null;
+  authorName?: string | null;
+  publishedAt: string | null;
+  updatedAt: string;
+  cycleNumber: number;
+  approvalCount: number;
+  requiredApprovals: number;
+}
+
+export interface WorkflowQueueParams {
+  status?: string;
+  type?: string;
+  authorId?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export interface WorkflowQueueResponse {
+  items: WorkflowQueueItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+export async function fetchWorkflowQueue(
+  params: WorkflowQueueParams = {}
+): Promise<WorkflowQueueResponse> {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.type) query.set("type", params.type);
+  if (params.authorId) query.set("authorId", params.authorId);
+  if (params.page) query.set("page", String(params.page));
+  if (params.pageSize) query.set("pageSize", String(params.pageSize));
+  const qs = query.toString();
+  return apiFetch<WorkflowQueueResponse>(
+    `/api/admin/modules/workflow/queue${qs ? `?${qs}` : ""}`
+  );
+}
+
+export async function fetchWorkflowReviewSummary(
+  contentId: string
+): Promise<WorkflowReviewSummary> {
+  return apiFetch<WorkflowReviewSummary>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}`
+  );
+}
+
+export async function submitWorkflowReview(contentId: string): Promise<WorkflowReviewSummary> {
+  return apiFetch<WorkflowReviewSummary>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/submit`,
+    { method: "POST" }
+  );
+}
+
+export async function approveWorkflowReview(
+  contentId: string,
+  note?: string
+): Promise<WorkflowReviewSummary> {
+  return apiFetch<WorkflowReviewSummary>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/approve`,
+    {
+      method: "POST",
+      body: JSON.stringify(note ? { note } : {})
+    }
+  );
+}
+
+export async function requestWorkflowChanges(
+  contentId: string,
+  comment: string
+): Promise<WorkflowReviewSummary & { comment: WorkflowCommentItem }> {
+  return apiFetch<WorkflowReviewSummary & { comment: WorkflowCommentItem }>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/request-changes`,
+    {
+      method: "POST",
+      body: JSON.stringify({ comment })
+    }
+  );
+}
+
+export async function scheduleWorkflowContent(
+  contentId: string,
+  publishedAt: string
+): Promise<WorkflowReviewSummary> {
+  return apiFetch<WorkflowReviewSummary>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/schedule`,
+    {
+      method: "POST",
+      body: JSON.stringify({ publishedAt })
+    }
+  );
+}
+
+export async function publishWorkflowContent(contentId: string): Promise<WorkflowReviewSummary> {
+  return apiFetch<WorkflowReviewSummary>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/publish`,
+    { method: "POST" }
+  );
+}
+
+export async function fetchWorkflowComments(
+  contentId: string
+): Promise<{ comments: WorkflowCommentItem[] }> {
+  return apiFetch<{ comments: WorkflowCommentItem[] }>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/comments`
+  );
+}
+
+export async function addWorkflowComment(
+  contentId: string,
+  body: string,
+  parentId?: string | null
+): Promise<{ comment: WorkflowCommentItem }> {
+  return apiFetch<{ comment: WorkflowCommentItem }>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/comments`,
+    {
+      method: "POST",
+      body: JSON.stringify({ body, parentId: parentId ?? null })
+    }
+  );
+}
+
+export async function resolveWorkflowComment(
+  contentId: string,
+  commentId: string,
+  resolved: boolean
+): Promise<{ comment: WorkflowCommentItem }> {
+  return apiFetch<{ comment: WorkflowCommentItem }>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/comments/${encodeURIComponent(commentId)}/resolve`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ resolved })
+    }
+  );
+}
+
+export async function fetchWorkflowReferences(
+  contentId: string
+): Promise<{ references: WorkflowReferenceItem[] }> {
+  return apiFetch<{ references: WorkflowReferenceItem[] }>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/references`
+  );
+}
+
+export async function addWorkflowUrlReference(
+  contentId: string,
+  input: { url: string; title?: string; note?: string }
+): Promise<{ reference: WorkflowReferenceItem }> {
+  return apiFetch<{ reference: WorkflowReferenceItem }>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/references`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        kind: "url",
+        url: input.url,
+        title: input.title,
+        note: input.note
+      })
+    }
+  );
+}
+
+export async function addWorkflowMediaReference(
+  contentId: string,
+  input: { mediaId: string; title?: string; note?: string }
+): Promise<{ reference: WorkflowReferenceItem }> {
+  return apiFetch<{ reference: WorkflowReferenceItem }>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/references`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        kind: "media",
+        mediaId: input.mediaId,
+        title: input.title,
+        note: input.note
+      })
+    }
+  );
+}
+
+export async function deleteWorkflowReference(
+  contentId: string,
+  referenceId: string
+): Promise<{ deleted: boolean; id: string }> {
+  return apiFetch<{ deleted: boolean; id: string }>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/references/${encodeURIComponent(referenceId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function fetchWorkflowAuditTrail(
+  contentId: string
+): Promise<{ items: WorkflowAuditEntry[]; limit: number; offset: number }> {
+  return apiFetch<{ items: WorkflowAuditEntry[]; limit: number; offset: number }>(
+    `/api/admin/modules/workflow/content/${encodeURIComponent(contentId)}/audit`
+  );
+}
