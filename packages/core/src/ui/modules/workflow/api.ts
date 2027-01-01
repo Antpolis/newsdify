@@ -669,3 +669,94 @@ export async function submitTriageAction(
     }
   );
 }
+
+// ---------------------------------------------------------------------------
+// Configurable Workflow Engine (SPEC-014) — Runs & Step Inspector
+// ---------------------------------------------------------------------------
+
+export const WORKFLOW_RUN_STATUSES = [
+  "pending",
+  "running",
+  "waiting_triage",
+  "completed",
+  "discarded",
+  "failed"
+] as const;
+
+export type WorkflowRunStatus = (typeof WORKFLOW_RUN_STATUSES)[number];
+
+export interface WorkflowRunSummary {
+  id: string;
+  definitionId: string | null;
+  definitionVersion: number;
+  triggerSource: "imap" | "manual";
+  dedupeKey: string | null;
+  status: WorkflowRunStatus;
+  currentNodeId: string | null;
+  contentId: string | null;
+  assignedTo: string | null;
+  stepCount: number;
+  lastError: string | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface WorkflowRunStepItem {
+  id: string;
+  runId: string;
+  nodeId: string;
+  nodeType: WorkflowNodeType;
+  status: "running" | "waiting" | "completed" | "failed" | "skipped";
+  input: Record<string, unknown>;
+  output: Record<string, unknown>;
+  error: string | null;
+  actorId: string | null;
+  startedAt: string;
+  completedAt: string | null;
+}
+
+export interface WorkflowRunDetail extends WorkflowRunSummary {
+  steps: WorkflowRunStepItem[];
+}
+
+export interface WorkflowRunsParams {
+  status?: WorkflowRunStatus | "";
+  definitionId?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export interface WorkflowRunsResponse {
+  items: WorkflowRunSummary[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export async function fetchWorkflowRuns(
+  params: WorkflowRunsParams = {}
+): Promise<WorkflowRunsResponse> {
+  const query = new URLSearchParams();
+  if (params.status) query.set("status", params.status);
+  if (params.definitionId) query.set("definitionId", params.definitionId);
+  if (params.limit !== undefined) query.set("limit", String(params.limit));
+  if (params.offset !== undefined) query.set("offset", String(params.offset));
+  const qs = query.toString();
+  return apiFetch<WorkflowRunsResponse>(
+    `/api/admin/modules/workflow/runs${qs ? `?${qs}` : ""}`
+  );
+}
+
+export async function fetchWorkflowRunDetail(id: string): Promise<WorkflowRunDetail> {
+  return apiFetch<WorkflowRunDetail>(
+    `/api/admin/modules/workflow/runs/${encodeURIComponent(id)}`
+  );
+}
+
+export async function retryWorkflowRun(id: string): Promise<WorkflowRunSummary> {
+  return apiFetch<WorkflowRunSummary>(
+    `/api/admin/modules/workflow/runs/${encodeURIComponent(id)}/retry`,
+    { method: "POST" }
+  );
+}
