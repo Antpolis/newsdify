@@ -604,3 +604,68 @@ export async function runWorkflowDefinition(
     }
   );
 }
+
+// ---------------------------------------------------------------------------
+// Editorial Triage Queue (SPEC-014)
+// ---------------------------------------------------------------------------
+
+export interface TriageQueueItem {
+  id: string;
+  definitionId: string;
+  definitionVersion: number;
+  triggerSource: string;
+  triggerRef: string | null;
+  status: string;
+  currentNodeId: string | null;
+  assignedTo: string | null;
+  claimedBy: string | null;
+  contentId: string | null;
+  context: Record<string, unknown>;
+  error: string | null;
+  createdAt: string;
+  updatedAt: string;
+  completedAt: string | null;
+}
+
+export interface TriageQueueParams {
+  limit?: number;
+  offset?: number;
+}
+
+export interface TriageQueueResponse {
+  items: TriageQueueItem[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export type TriageActionPayload =
+  | { action: "claim" }
+  | { action: "assign"; assignedTo: string }
+  | { action: "approve"; contentType?: string; title?: string; notes?: string }
+  | { action: "discard"; notes?: string };
+
+export async function fetchTriageQueue(
+  params: TriageQueueParams = {}
+): Promise<TriageQueueResponse> {
+  const query = new URLSearchParams();
+  if (params.limit !== undefined) query.set("limit", String(params.limit));
+  if (params.offset !== undefined) query.set("offset", String(params.offset));
+  const qs = query.toString();
+  return apiFetch<TriageQueueResponse>(
+    `/api/admin/modules/workflow/triage${qs ? `?${qs}` : ""}`
+  );
+}
+
+export async function submitTriageAction(
+  runId: string,
+  payload: TriageActionPayload
+): Promise<TriageQueueItem> {
+  return apiFetch<TriageQueueItem>(
+    `/api/admin/modules/workflow/runs/${encodeURIComponent(runId)}/triage`,
+    {
+      method: "POST",
+      body: JSON.stringify(payload)
+    }
+  );
+}
