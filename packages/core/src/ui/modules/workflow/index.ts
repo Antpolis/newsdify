@@ -4,6 +4,7 @@ import WorkflowDefinitionsView from "./WorkflowDefinitionsView.vue";
 import WorkflowEditorPanel from "./WorkflowEditorPanel.vue";
 import WorkflowQueueView from "./WorkflowQueueView.vue";
 import WorkflowSettingsPanel from "./WorkflowSettingsPanel.vue";
+import WorkflowTriageView from "./WorkflowTriageView.vue";
 
 export const workflowAdminUiModule: AdminUiModuleDefinition = {
   id: "workflow",
@@ -17,6 +18,11 @@ export const workflowAdminUiModule: AdminUiModuleDefinition = {
       label: "Workflow Builder",
       to: "/workflow/definitions",
       order: 36
+    },
+    {
+      label: "Triage Queue",
+      to: "/workflow/triage",
+      order: 37
     }
   ],
   routes: [
@@ -34,6 +40,11 @@ export const workflowAdminUiModule: AdminUiModuleDefinition = {
       path: "/workflow/definitions/:id",
       name: "workflow-builder",
       component: WorkflowBuilderView
+    },
+    {
+      path: "/workflow/triage",
+      name: "workflow-triage",
+      component: WorkflowTriageView
     },
     {
       path: "/modules/workflow/settings",
