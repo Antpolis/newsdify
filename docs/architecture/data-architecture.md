@@ -278,6 +278,68 @@ CREATE TABLE workflow_notifications (
 CREATE INDEX idx_workflow_notifications_dispatch ON workflow_notifications (status, next_attempt_at ASC);
 ```
 
+### Workflow Engine Tables (`SPEC-014`, 3 Tables)
+
+Added by Drizzle migration `packages/core/drizzle/0004_workflow_engine.sql` (purely additive, no SQL `ENUM`s or SQL `DEFAULT` values, UUIDv7 primary keys generated in TypeScript):
+
+```sql
+CREATE TABLE workflow_definitions (
+  id           uuid PRIMARY KEY NOT NULL,
+  slug         text NOT NULL,
+  name         text NOT NULL,
+  description  text NOT NULL,
+  is_template  boolean NOT NULL,
+  enabled      boolean NOT NULL,
+  version      integer NOT NULL,
+  graph        jsonb NOT NULL,
+  created_by   uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at   timestamptz NOT NULL,
+  updated_at   timestamptz NOT NULL,
+  CONSTRAINT uq_workflow_definitions_slug UNIQUE (slug)
+);
+
+CREATE INDEX idx_workflow_definitions_enabled ON workflow_definitions (enabled, is_template);
+
+CREATE TABLE workflow_runs (
+  id                  uuid PRIMARY KEY NOT NULL,
+  definition_id       uuid REFERENCES workflow_definitions(id) ON DELETE SET NULL,
+  definition_version  integer NOT NULL,
+  graph_snapshot      jsonb NOT NULL,
+  trigger_source      text NOT NULL,
+  dedupe_key          text,
+  status              text NOT NULL,
+  current_node_id     text,
+  context             jsonb NOT NULL,
+  content_id          uuid REFERENCES contents(id) ON DELETE SET NULL,
+  assigned_to         uuid REFERENCES users(id) ON DELETE SET NULL,
+  step_count          integer NOT NULL,
+  last_error          text,
+  created_at          timestamptz NOT NULL,
+  updated_at          timestamptz NOT NULL,
+  completed_at        timestamptz,
+  CONSTRAINT uq_workflow_runs_dedupe_key UNIQUE (dedupe_key)
+);
+
+CREATE INDEX idx_workflow_runs_status_updated ON workflow_runs (status, updated_at DESC);
+CREATE INDEX idx_workflow_runs_assigned ON workflow_runs (assigned_to, status);
+
+CREATE TABLE workflow_run_steps (
+  id            uuid PRIMARY KEY NOT NULL,
+  run_id        uuid NOT NULL REFERENCES workflow_runs(id) ON DELETE CASCADE,
+  node_id       text NOT NULL,
+  node_type     text NOT NULL,
+  status        text NOT NULL,
+  input         jsonb NOT NULL,
+  output        jsonb NOT NULL,
+  error         text,
+  actor_id      uuid REFERENCES users(id) ON DELETE SET NULL,
+  started_at    timestamptz NOT NULL,
+  completed_at  timestamptz
+);
+
+CREATE INDEX idx_workflow_run_steps_run_started ON workflow_run_steps (run_id, started_at ASC);
+```
+
 ---
 
 ## 3. Relationship & Usage Notes
@@ -288,3 +350,4 @@ CREATE INDEX idx_workflow_notifications_dispatch ON workflow_notifications (stat
 - **Metadata & Settings isolation:** Each namespace (`'core'` or `pluginId`) owns at most one row per entity in `content_metadata` / `term_metadata` and one row in `settings`. Uninstalling a plugin cleanly removes its rows via `WHERE namespace = $1` and `WHERE plugin_id = $1`.
 - **Multi-language records (`SPEC-010`):** `contents` and `terms` each include a non-null BCP-47 `locale` column (e.g., `'en-US'`, `'th-TH'`) and a nullable UUIDv7 `translation_group_id` linking translated sibling rows. Composite unique constraints (`contents_type_locale_slug_unique` on `(type, locale, slug)` and `terms_taxonomy_locale_slug_unique` on `(taxonomy, locale, slug)`) allow identical slugs across distinct locales while preventing collisions within the same locale. Module configuration is stored in `settings` under `namespace = 'multilang'`. See [docs/guides/multilang-module.md](../guides/multilang-module.md) for the 3-step backfill migration and rollback runbook.
 - **Editorial workflow records (`SPEC-012`):** The 5 `workflow_*` tables are purely additive and owned by the built-in `workflow` core module (`packages/core/src/modules/workflow/`). `workflow_audit_logs` is append-only (no update/delete API). `workflow_approvals` enforces one vote per `(content_id, cycle_number, approver_id)` via `uq_workflow_approvals_content_cycle_approver`. `workflow_notifications` acts as a PostgreSQL-backed outbox claimed by the SMTP worker. Non-secret module configuration is stored in `settings` under `namespace = 'workflow'`; SMTP credentials are never persisted in the database and come exclusively from `NEWSDIFY_SECRET_SMTP_*` environment variables. See [docs/guides/workflow-module.md](../guides/workflow-module.md) for configuration, advisory locking, troubleshooting, and rollback.
+- **Workflow engine records (`SPEC-014`):** The 3 additive tables (`workflow_definitions`, `workflow_runs`, `workflow_run_steps`) back the configurable DAG workflow engine inside the `workflow` core module. `workflow_definitions` enforces unique `slug` via `uq_workflow_definitions_slug`. `workflow_runs` snapshots `definition_version` + `graph_snapshot` at creation so editing or deleting a definition never breaks in-flight paused runs, and enforces IMAP intake idempotency via `uq_workflow_runs_dedupe_key`. `workflow_run_steps` cascades on `run_id` delete and stores chronological per-node execution input/output/error logs. IMAP and OpenAI credentials are never persisted in the database or `graph` JSON and come exclusively from `NEWSDIFY_SECRET_IMAP_*` and `NEWSDIFY_SECRET_OPENAI_*`. See [docs/guides/workflow-module.md](../guides/workflow-module.md) for operator setup, Vue Flow templates, triage, troubleshooting, and rollback.
