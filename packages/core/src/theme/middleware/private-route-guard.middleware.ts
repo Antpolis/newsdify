@@ -9,13 +9,21 @@ export interface PrivateRouteGuardDeps {
   authorize?: (session: AuthenticatedSession, req: Request) => boolean | Promise<boolean>;
 }
 
+function isPubliclyVisible(data: { status: string; publishedAt?: string | Date | null }): boolean {
+  if (data.status !== "published") return false;
+  if (data.publishedAt == null) return true;
+  const publishedTime =
+    data.publishedAt instanceof Date ? data.publishedAt.getTime() : Date.parse(data.publishedAt);
+  return !Number.isNaN(publishedTime) && publishedTime <= Date.now();
+}
+
 export function createPrivateRouteGuardMiddleware(
   deps: PrivateRouteGuardDeps
 ): RequestHandler {
   return async (req, res, next) => {
     try {
       const ctx = req.uiContext;
-      if (!ctx || ctx.kind !== "content" || !ctx.data || ctx.data.status === "published") {
+      if (!ctx || ctx.kind !== "content" || !ctx.data || isPubliclyVisible(ctx.data)) {
         next();
         return;
       }
