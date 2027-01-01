@@ -14,6 +14,7 @@ import MenuTreeItem from "../components/MenuTreeItem.vue";
 import PaginationBar from "../components/PaginationBar.vue";
 import { useI18n } from "../i18n/index.ts";
 import { getEnabledMenuEditorPanels } from "../modules/index.ts";
+import MultiLangMenuPanel from "../multilang/MultiLangMenuPanel.vue";
 import {
   appendRootItem,
   indentItem,
@@ -474,6 +475,18 @@ onMounted(() => {
               type="text"
               :disabled="readOnly"
               placeholder="Optional description"
+            />
+          </div>
+
+          <div class="form-group">
+            <MultiLangMenuPanel
+              :menu-id="editingId || undefined"
+              :lang="lang"
+              :slug="slug"
+              :metadata="metadata"
+              :read-only="readOnly"
+              @update:lang="lang = $event"
+              @update:metadata="metadata = $event"
             />
           </div>
 
