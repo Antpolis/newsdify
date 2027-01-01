@@ -33,3 +33,9 @@ export {
   WorkflowNotificationOutboxRepository,
   type EnqueueWorkflowNotificationInput
 } from "./workflow-notification-outbox.repo.ts";
+export {
+  MenuRepository,
+  type ListMenusOptions,
+  type MenuContentLookupRow,
+  type MenuTermLookupRow
+} from "./menu.repo.ts";
