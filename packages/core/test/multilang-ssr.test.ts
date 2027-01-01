@@ -11,8 +11,8 @@ import {
   type PublicContextResolvedPayload,
   type PublicHtmlDirPayload,
   type PublicHtmlLangPayload
-} from "../src/modules/multilang/ssr-hooks.js";
-import type { MultiLangStorage } from "../src/modules/multilang/storage.js";
+} from "../src/multilang/ssr-hooks.js";
+import type { MultiLangStorage } from "../src/multilang/storage.js";
 import { resolveTemplate } from "../src/theme/ssr.js";
 import type { CoreModuleContext, UiContext } from "../src/interfaces/index.js";
 

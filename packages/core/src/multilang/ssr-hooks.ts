@@ -4,7 +4,7 @@ import type {
   CoreModuleContext,
   UiContext,
   UiLocaleSwitcherItem
-} from "../../interfaces/index.js";
+} from "../interfaces/index.js";
 import { buildLocalizedPath } from "./routing.js";
 import type { MultiLangStorage } from "./storage.js";
 import { detectLocaleDir } from "./validation.js";

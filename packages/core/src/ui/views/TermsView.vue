@@ -7,6 +7,7 @@ import AsyncEntityPicker, { type EntityPickerItem } from "../components/AsyncEnt
 import PaginationBar from "../components/PaginationBar.vue";
 import { metaState } from "../meta";
 import { getEnabledTermEditorPanels } from "../modules";
+import MultiLangTermPanel from "../multilang/MultiLangTermPanel.vue";
 
 interface TermItem {
   id: string;
@@ -440,6 +441,17 @@ onMounted(loadData);
         <div class="form-group">
           <label for="t-desc">Description</label>
           <input id="t-desc" v-model="description" type="text" />
+        </div>
+
+        <div class="form-group">
+          <label>Translations</label>
+          <MultiLangTermPanel
+            :term-id="editingId"
+            :taxonomy="activeTaxonomy"
+            :name="name"
+            :slug="slug"
+            :read-only="!canMutate"
+          />
         </div>
 
         <div

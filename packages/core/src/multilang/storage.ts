@@ -1,9 +1,9 @@
 import { eq } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
-import type { NewsdifyDatabase } from "../../db/client.js";
-import { contents } from "../../db/schema/contents.js";
-import { settings } from "../../db/schema/settings.js";
-import { terms } from "../../db/schema/terms.js";
+import type { NewsdifyDatabase } from "../db/client.js";
+import { contents } from "../db/schema/contents.js";
+import { settings } from "../db/schema/settings.js";
+import { terms } from "../db/schema/terms.js";
 import {
   DEFAULT_MULTILANG_SETTINGS,
   MULTILANG_NAMESPACE,

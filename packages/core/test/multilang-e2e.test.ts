@@ -10,26 +10,26 @@ import { defineComponent, h } from "vue";
 import { contents, terms } from "../src/db/schema/index.ts";
 import type { CoreModuleContext, UiContext } from "../src/interfaces/index.ts";
 import { BUILT_IN_MODULES } from "../src/modules/index.ts";
-import { registerMultiLangAdminRoutes } from "../src/modules/multilang/admin-routes.ts";
+import { registerMultiLangAdminRoutes } from "../src/multilang/admin-routes.ts";
 import {
   DEFAULT_MULTILANG_SETTINGS,
   detectLocaleDir,
   isValidBcp47Locale,
-  multilangModule,
+  registerCoreMultiLang,
   type MultiLangSettings,
   type MultiLangStorage
-} from "../src/modules/multilang/index.ts";
+} from "../src/multilang/index.ts";
 import {
   buildLocalizedPath,
   hasUnsafePathSegment,
   isReservedPrefix,
   resolveLocaleFromPath
-} from "../src/modules/multilang/routing.ts";
+} from "../src/multilang/routing.ts";
 import {
   registerMultiLangSeoHooks,
   type SeoAlternateLinksPayload,
   type SeoSitemapEntriesPayload
-} from "../src/modules/multilang/seo-hooks.ts";
+} from "../src/multilang/seo-hooks.ts";
 import {
   clearThemeTranslationCache,
   loadThemeTranslations,
@@ -37,7 +37,7 @@ import {
   type PublicContextResolvedPayload,
   type PublicHtmlDirPayload,
   type PublicHtmlLangPayload
-} from "../src/modules/multilang/ssr-hooks.ts";
+} from "../src/multilang/ssr-hooks.ts";
 import { buildSitemapXml } from "../src/modules/seo/public-routes.ts";
 import { resolveTemplate } from "../src/theme/ssr.ts";
 import {
@@ -217,7 +217,8 @@ function createInMemoryStorage() {
 describe("SPEC-010 #110 End-to-End Multi-Lang Integration Suite", () => {
   it("AC-1 & AC-2: verifies module registration, schema contract, and 0001_multilang_locale.sql migration", async () => {
     const registered = BUILT_IN_MODULES.find((m) => m.id === "multilang");
-    assert.equal(registered, multilangModule);
+    assert.equal(registered, undefined);
+    assert.equal(typeof registerCoreMultiLang, "function");
     assert.equal(registered?.defaultEnabled, undefined);
     assert.equal(DEFAULT_MULTILANG_SETTINGS.defaultLocale, "en-US");
     assert.equal(DEFAULT_MULTILANG_SETTINGS.prefixDefaultLocale, false);

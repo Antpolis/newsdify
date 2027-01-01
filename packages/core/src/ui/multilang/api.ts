@@ -1,4 +1,4 @@
-import { apiFetch } from "../../api";
+import { apiFetch } from "../api";
 import type {
   MultiLangLocaleConfig,
   MultiLangLocaleDir,
@@ -6,7 +6,7 @@ import type {
   TranslationEntityType,
   TranslationGroupResponse,
   TranslationSummary
-} from "../../../modules/multilang/types";
+} from "../../multilang/types";
 
 export type {
   MultiLangLocaleConfig,
@@ -25,7 +25,7 @@ export interface UnlinkTranslationResponse {
 
 export async function fetchMultiLangSettings(): Promise<MultiLangSettings> {
   const data = await apiFetch<{ settings: MultiLangSettings }>(
-    "/api/admin/modules/multilang/settings"
+    "/api/admin/multilang/settings"
   );
   return data.settings;
 }
@@ -34,7 +34,7 @@ export async function updateMultiLangSettings(
   settings: MultiLangSettings
 ): Promise<MultiLangSettings> {
   const data = await apiFetch<{ settings: MultiLangSettings }>(
-    "/api/admin/modules/multilang/settings",
+    "/api/admin/multilang/settings",
     {
       method: "PUT",
       body: JSON.stringify(settings)
@@ -48,7 +48,7 @@ export async function fetchEntityTranslations(
   entityId: string
 ): Promise<TranslationGroupResponse> {
   return apiFetch<TranslationGroupResponse>(
-    `/api/admin/modules/multilang/translations/${entityKind}/${encodeURIComponent(entityId)}`
+    `/api/admin/multilang/translations/${entityKind}/${encodeURIComponent(entityId)}`
   );
 }
 
@@ -58,7 +58,7 @@ export async function linkEntityTranslation(
   targetId: string
 ): Promise<TranslationGroupResponse> {
   return apiFetch<TranslationGroupResponse>(
-    `/api/admin/modules/multilang/translations/${entityKind}/${encodeURIComponent(entityId)}/link`,
+    `/api/admin/multilang/translations/${entityKind}/${encodeURIComponent(entityId)}/link`,
     {
       method: "POST",
       body: JSON.stringify({ targetId })
@@ -71,7 +71,7 @@ export async function unlinkEntityTranslation(
   entityId: string
 ): Promise<UnlinkTranslationResponse> {
   return apiFetch<UnlinkTranslationResponse>(
-    `/api/admin/modules/multilang/translations/${entityKind}/${encodeURIComponent(entityId)}/link`,
+    `/api/admin/multilang/translations/${entityKind}/${encodeURIComponent(entityId)}/link`,
     {
       method: "DELETE"
     }

@@ -5,9 +5,9 @@ import {
   registerMultiLangSeoHooks,
   type SeoAlternateLinksPayload,
   type SeoSitemapEntriesPayload
-} from "../src/modules/multilang/seo-hooks.js";
-import type { MultiLangStorage } from "../src/modules/multilang/storage.js";
-import type { MultiLangSettings } from "../src/modules/multilang/types.js";
+} from "../src/multilang/seo-hooks.js";
+import type { MultiLangStorage } from "../src/multilang/storage.js";
+import type { MultiLangSettings } from "../src/multilang/types.js";
 import { buildSitemapXml } from "../src/modules/seo/public-routes.js";
 import { registerSeoSsrHooks } from "../src/modules/seo/ssr-hooks.js";
 import type { SeoStorage } from "../src/modules/seo/storage.js";

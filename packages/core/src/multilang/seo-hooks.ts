@@ -1,4 +1,4 @@
-import type { CoreModuleContext, UiContext } from "../../interfaces/index.js";
+import type { CoreModuleContext, UiContext } from "../interfaces/index.js";
 import { buildLocalizedPath } from "./routing.js";
 import type { MultiLangStorage } from "./storage.js";
 import type { MultiLangSettings, TranslationSummary } from "./types.js";

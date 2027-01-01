@@ -1,6 +1,5 @@
 import type { Component } from "vue";
 import type { RouteRecordRaw } from "vue-router";
-import { multilangAdminUiModule } from "./multilang";
 import { seoAdminUiModule } from "./seo";
 import { isModuleEnabled } from "./store";
 
@@ -27,8 +26,7 @@ export interface AdminUiModuleDefinition {
 }
 
 export const ADMIN_UI_MODULES: readonly AdminUiModuleDefinition[] = [
-  seoAdminUiModule,
-  multilangAdminUiModule
+  seoAdminUiModule
 ];
 
 function sortByOrder<T extends { order?: number }>(items: T[]): T[] {

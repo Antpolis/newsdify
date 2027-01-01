@@ -7,6 +7,7 @@ import AsyncEntityPicker, { type EntityPickerItem } from "../components/AsyncEnt
 import RichTextEditor from "../components/RichTextEditor.vue";
 import { metaState } from "../meta";
 import { getEnabledContentEditorPanels } from "../modules";
+import MultiLangContentPanel from "../multilang/MultiLangContentPanel.vue";
 
 interface UserItem {
   id: string;
@@ -609,6 +610,17 @@ onMounted(async () => {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div class="form-group">
+        <label>Translations</label>
+        <MultiLangContentPanel
+          :content-id="contentId"
+          :type="type"
+          :title="title"
+          :slug="slug"
+          :read-only="readOnly"
+        />
       </div>
 
       <div
