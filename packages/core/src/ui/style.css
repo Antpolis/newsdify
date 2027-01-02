@@ -533,10 +533,15 @@ a:hover {
    ========================================================================= */
 .card {
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border: 0;
+  border-radius: 0.375rem;
+  box-shadow: 0 0 35px 0 rgba(154, 161, 171, 0.15);
   padding: 1.25rem;
-  margin-bottom: 1.15rem;
+  margin-bottom: 1.5rem;
+}
+
+[data-theme-version="dark"] .card {
+  box-shadow: 0 0 35px 0 rgba(0, 0, 0, 0.35);
 }
 
 .page-header {
@@ -574,18 +579,19 @@ input[type="email"],
 input[type="password"],
 input[type="number"],
 input[type="search"],
+input[type="datetime-local"],
 select,
 textarea {
   width: 100%;
-  min-height: 39px;
-  padding: 0.45rem 0.7rem;
+  min-height: 45px;
+  padding: 0.375rem 0.75rem;
   border: 1px solid var(--border);
-  border-radius: var(--radius-input);
+  border-radius: 0.375rem;
   font: inherit;
   font-size: 13px;
-  background: #ffffff;
+  background: var(--surface);
   color: var(--text);
-  transition: border-color 0.15s ease;
+  transition: border-color 0.25s ease;
 }
 
 input[type="text"]:focus,
@@ -901,7 +907,7 @@ tbody tr:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0.85rem 1.25rem;
+  padding: 1.25rem 1.25rem 1rem;
   border-bottom: 1px solid var(--border);
   cursor: pointer;
   user-select: none;
@@ -911,15 +917,17 @@ tbody tr:hover {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 500;
-  color: var(--primary);
+  color: var(--text);
+  text-transform: capitalize;
 }
 
 .w3-card-icon {
   width: 15px;
   height: 15px;
   flex-shrink: 0;
+  color: var(--primary);
 }
 
 .w3-collapse-btn {
@@ -932,7 +940,7 @@ tbody tr:hover {
 }
 
 .w3-card-body {
-  padding: 1.15rem 1.25rem;
+  padding: 1.25rem;
 }
 
 .w3-filter-grid {
@@ -1313,4 +1321,48 @@ tbody tr:hover {
   font-size: 12.5px;
   color: var(--muted);
   padding: 0 0.35rem;
+}
+
+/* W3CRM Horizontal Settings Tabs (setting.html) */
+.w3-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  margin-bottom: 1.15rem;
+}
+
+.w3-tab-btn {
+  padding: 0.6rem 1.35rem;
+  margin-left: -1px;
+  margin-bottom: -1px;
+  background: var(--surface);
+  color: var(--primary);
+  border: 1px solid var(--border);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.w3-tab-btn:first-child {
+  margin-left: 0;
+  border-top-left-radius: var(--radius-input);
+  border-bottom-left-radius: var(--radius-input);
+}
+
+.w3-tab-btn:last-child {
+  border-top-right-radius: var(--radius-input);
+  border-bottom-right-radius: var(--radius-input);
+}
+
+.w3-tab-btn:hover:not(.is-active) {
+  background: var(--primary-tint);
+}
+
+.w3-tab-btn.is-active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #ffffff;
+  position: relative;
+  z-index: 1;
 }

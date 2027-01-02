@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from "vue";
 import { apiFetch, ApiError } from "../api";
 import { authState } from "../auth";
 import AsyncEntityPicker, { type EntityPickerItem } from "../components/AsyncEntityPicker.vue";
+import { W3Badge, W3Button, W3Card } from "../components/w3";
 import MultiLangSettingsPanel from "../multilang/MultiLangSettingsPanel.vue";
 import {
   getEnabledSettingsPanels,
@@ -61,6 +62,7 @@ const moduleMessage = ref<string | null>(null);
 const togglingModuleId = ref<string | null>(null);
 const isAdmin = computed(() => authState.user?.role === "admin");
 const moduleSettingsPanels = computed(() => getEnabledSettingsPanels());
+const activeTab = ref("general");
 
 function formatToggleError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -138,160 +140,155 @@ onMounted(loadData);
 
 <template>
   <section class="settings-view">
-    <div class="page-header">
-      <h1>Site Settings</h1>
-    </div>
-
     <p v-if="loading" class="muted">Loading settings…</p>
 
-    <form v-else class="card settings-form" @submit.prevent="handleSave">
-      <div v-if="error" class="alert alert-error">{{ error }}</div>
-      <div v-if="message" class="alert alert-success">{{ message }}</div>
-
-      <label class="field">
-        <span>Site Name</span>
-        <input v-model="siteName" type="text" placeholder="My Publication" />
-      </label>
-
-      <label class="field">
-        <span>Site Description</span>
-        <textarea v-model="siteDescription" rows="3" placeholder="Short tagline or description" />
-      </label>
-
-      <div class="field">
-        <label for="s-home-page">Home Page</label>
-        <AsyncEntityPicker
-          v-model="homePageId"
-          input-id="s-home-page"
-          :fetch-items="fetchPages"
-          :hydrate-item="hydratePage"
-          placeholder="Search page (leave empty for recent articles feed)..."
-          aria-label="Home Page"
-        />
-      </div>
-
-      <div class="actions">
-        <button type="submit" class="btn btn-primary" :disabled="saving">
-          {{ saving ? "Saving…" : "Save Settings" }}
+    <template v-else>
+      <!-- W3CRM Horizontal Settings Tabs (setting.html pattern) -->
+      <nav class="w3-tabs" aria-label="Settings sections">
+        <button
+          type="button"
+          :class="['w3-tab-btn', { 'is-active': activeTab === 'general' }]"
+          @click="activeTab = 'general'"
+        >
+          General
         </button>
-      </div>
-    </form>
+        <button
+          type="button"
+          :class="['w3-tab-btn', { 'is-active': activeTab === 'modules' }]"
+          @click="activeTab = 'modules'"
+        >
+          Core Modules
+        </button>
+        <button
+          type="button"
+          :class="['w3-tab-btn', { 'is-active': activeTab === 'languages' }]"
+          @click="activeTab = 'languages'"
+        >
+          Languages
+        </button>
+        <button
+          v-for="panel in moduleSettingsPanels"
+          :key="`${panel.moduleId}-${panel.id}`"
+          type="button"
+          :class="['w3-tab-btn', { 'is-active': activeTab === `${panel.moduleId}-${panel.id}` }]"
+          @click="activeTab = `${panel.moduleId}-${panel.id}`"
+        >
+          {{ panel.title }}
+        </button>
+      </nav>
 
-    <section class="card modules-section">
-      <div class="modules-header">
-        <h2>Core Modules</h2>
-        <p class="muted">
+      <!-- General Settings Tab -->
+      <W3Card v-if="activeTab === 'general'" title="General Site Settings">
+        <form @submit.prevent="handleSave">
+          <div v-if="error" class="alert alert-error">{{ error }}</div>
+          <div v-if="message" class="alert alert-success">{{ message }}</div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label for="s-site-name">Site Name</label>
+              <input id="s-site-name" v-model="siteName" type="text" placeholder="My Publication" />
+            </div>
+
+            <div class="form-group">
+              <label for="s-home-page">Home Page</label>
+              <AsyncEntityPicker
+                v-model="homePageId"
+                input-id="s-home-page"
+                :fetch-items="fetchPages"
+                :hydrate-item="hydratePage"
+                placeholder="Search page (leave empty for recent articles feed)..."
+                aria-label="Home Page"
+              />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="s-site-desc">Site Description</label>
+            <textarea
+              id="s-site-desc"
+              v-model="siteDescription"
+              rows="3"
+              placeholder="Short tagline or description"
+            />
+          </div>
+
+          <div class="actions">
+            <W3Button type="submit" variant="primary" :disabled="saving">
+              {{ saving ? "Saving…" : "Save Settings" }}
+            </W3Button>
+          </div>
+        </form>
+      </W3Card>
+
+      <!-- Core Modules Tab -->
+      <W3Card v-else-if="activeTab === 'modules'" title="Core Modules">
+        <p class="muted" style="margin-top: 0; margin-bottom: 1rem;">
           Enable or disable built-in modules. Modules configured in
           <code>newsdify.config.json</code> are locked and read-only.
         </p>
-      </div>
 
-      <div v-if="moduleStore.error" class="alert alert-error">{{ moduleStore.error }}</div>
-      <div v-if="moduleError" class="alert alert-error">{{ moduleError }}</div>
-      <div v-if="moduleMessage" class="alert alert-success">{{ moduleMessage }}</div>
+        <div v-if="moduleStore.error" class="alert alert-error">{{ moduleStore.error }}</div>
+        <div v-if="moduleError" class="alert alert-error">{{ moduleError }}</div>
+        <div v-if="moduleMessage" class="alert alert-success">{{ moduleMessage }}</div>
 
-      <p v-if="moduleStore.loading && !moduleStore.initialized" class="muted">
-        Loading core modules…
-      </p>
-      <p v-else-if="moduleStore.modules.length === 0" class="muted">
-        No core modules registered.
-      </p>
+        <p v-if="moduleStore.loading && !moduleStore.initialized" class="muted">
+          Loading core modules…
+        </p>
+        <p v-else-if="moduleStore.modules.length === 0" class="muted">
+          No core modules registered.
+        </p>
 
-      <ul v-else class="module-list">
-        <li v-for="mod in moduleStore.modules" :key="mod.id" class="module-item">
-          <div class="module-info">
-            <div class="module-title-row">
-              <strong>{{ mod.name }}</strong>
-              <span class="module-id">{{ mod.id }}</span>
-              <span class="module-version">v{{ mod.version }}</span>
-              <span :class="['badge', mod.enabled ? 'badge-enabled' : 'badge-disabled']">
-                {{ mod.enabled ? "Enabled" : "Disabled" }}
-              </span>
-              <span class="badge badge-source">{{ mod.source }}</span>
+        <ul v-else class="module-list">
+          <li v-for="mod in moduleStore.modules" :key="mod.id" class="module-item">
+            <div class="module-info">
+              <div class="module-title-row">
+                <strong>{{ mod.name }}</strong>
+                <span class="module-id">{{ mod.id }}</span>
+                <span class="module-version">v{{ mod.version }}</span>
+                <W3Badge :variant="mod.enabled ? 'success' : 'neutral'">
+                  {{ mod.enabled ? "Enabled" : "Disabled" }}
+                </W3Badge>
+                <W3Badge variant="primary">{{ mod.source }}</W3Badge>
+              </div>
+              <p class="module-desc muted">{{ mod.description }}</p>
+              <p v-if="mod.lockedByConfig" class="module-lock-note">
+                Managed by newsdify.config.json
+              </p>
             </div>
-            <p class="module-desc muted">{{ mod.description }}</p>
-            <p v-if="mod.lockedByConfig" class="module-lock-note">
-              Managed by newsdify.config.json
-            </p>
-          </div>
-          <label class="module-toggle">
-            <input
-              type="checkbox"
-              :checked="mod.enabled"
-              :disabled="mod.lockedByConfig || !isAdmin || togglingModuleId === mod.id"
-              :aria-label="`Toggle ${mod.name} module`"
-              @change="handleToggleModule(mod)"
-            />
-            <span>{{ mod.enabled ? "On" : "Off" }}</span>
-          </label>
-        </li>
-      </ul>
-    </section>
+            <label class="module-toggle">
+              <input
+                type="checkbox"
+                style="width: auto;"
+                :checked="mod.enabled"
+                :disabled="mod.lockedByConfig || !isAdmin || togglingModuleId === mod.id"
+                :aria-label="`Toggle ${mod.name} module`"
+                @change="handleToggleModule(mod)"
+              />
+              <span>{{ mod.enabled ? "On" : "Off" }}</span>
+            </label>
+          </li>
+        </ul>
+      </W3Card>
 
-    <section class="card modules-section">
-      <h2>Languages</h2>
-      <MultiLangSettingsPanel />
-    </section>
+      <!-- Languages Tab -->
+      <W3Card v-else-if="activeTab === 'languages'" title="Languages">
+        <MultiLangSettingsPanel />
+      </W3Card>
 
-    <section
-      v-for="panel in moduleSettingsPanels"
-      :key="`${panel.moduleId}-${panel.id}`"
-      class="card modules-section"
-    >
-      <h2>{{ panel.title }}</h2>
-      <component :is="panel.component" />
-    </section>
+      <!-- Dynamic Module Settings Tabs -->
+      <template v-for="panel in moduleSettingsPanels" :key="`${panel.moduleId}-${panel.id}`">
+        <W3Card
+          v-if="activeTab === `${panel.moduleId}-${panel.id}`"
+          :title="panel.title"
+        >
+          <component :is="panel.component" />
+        </W3Card>
+      </template>
+    </template>
   </section>
 </template>
 
 <style scoped>
-.settings-form {
-  max-width: 640px;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-}
-
-.alert {
-  padding: 0.625rem 0.875rem;
-  border-radius: 6px;
-  font-size: 0.9rem;
-}
-
-.alert-error {
-  background: #fee2e2;
-  color: #991b1b;
-}
-
-.alert-success {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.modules-section {
-  max-width: 720px;
-  margin-top: 1.5rem;
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.modules-header h2 {
-  margin: 0 0 0.25rem;
-  font-size: 1.15rem;
-}
-
-.modules-header p {
-  margin: 0;
-  font-size: 0.9rem;
-}
-
 .module-list {
   list-style: none;
   padding: 0;
@@ -306,9 +303,10 @@ onMounted(loadData);
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.875rem;
-  border: 1px solid #e2e8f0;
-  border-radius: 6px;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
 }
 
 .module-title-row {
@@ -321,50 +319,27 @@ onMounted(loadData);
 .module-id,
 .module-version {
   font-size: 0.8rem;
-  color: #64748b;
+  color: var(--muted);
   font-family: monospace;
 }
 
 .module-desc {
-  margin: 0.25rem 0 0;
-  font-size: 0.9rem;
+  margin: 0.3rem 0 0;
+  font-size: 13px;
 }
 
 .module-lock-note {
   margin: 0.35rem 0 0;
-  font-size: 0.8rem;
-  color: #92400e;
+  font-size: 12px;
+  color: var(--warn);
 }
 
 .module-toggle {
   display: flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.45rem;
   white-space: nowrap;
-  font-size: 0.9rem;
+  font-size: 13px;
   cursor: pointer;
-}
-
-.badge {
-  display: inline-block;
-  padding: 0.1rem 0.45rem;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 500;
-}
-
-.badge-enabled {
-  background: #dcfce7;
-  color: #166534;
-}
-
-.badge-disabled {
-  background: #f1f5f9;
-  color: #475569;
-}
-
-.badge-source {
-  background: #eff6ff;
-  color: #1d4ed8;
 }
 </style>
