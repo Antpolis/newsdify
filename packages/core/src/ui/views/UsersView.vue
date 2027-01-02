@@ -211,6 +211,14 @@ function formatDate(value?: string): string {
   return Number.isNaN(d.getTime()) ? value : d.toLocaleDateString();
 }
 
+import { W3Badge, W3Button, W3Card } from "../components/w3";
+
+function roleBadgeVariant(userRole: string): "primary" | "info" | "neutral" {
+  if (userRole === "admin") return "primary";
+  if (userRole === "editor") return "info";
+  return "neutral";
+}
+
 onMounted(loadUsers);
 </script>
 
@@ -228,12 +236,13 @@ onMounted(loadUsers);
       <div v-if="error" class="alert alert-error">{{ error }}</div>
       <div v-if="success" class="alert alert-success">{{ success }}</div>
 
-      <section class="card">
-        <h2 style="margin-top: 0; font-size: 1.1rem;">
-          {{ editingId ? "Edit User" : "New User" }}
-        </h2>
-        <form @submit.prevent="saveUser">
-          <div class="form-row">
+      <div class="w3-split-grid">
+        <W3Card
+          :title="editingId ? 'Edit User' : 'Add User'"
+          collapsible
+          class="w3-split-left"
+        >
+          <form @submit.prevent="saveUser">
             <div class="form-group">
               <label for="u-name">Name</label>
               <input id="u-name" v-model="name" type="text" required />
@@ -242,9 +251,6 @@ onMounted(loadUsers);
               <label for="u-email">Email</label>
               <input id="u-email" v-model="email" type="email" required />
             </div>
-          </div>
-
-          <div class="form-row">
             <div class="form-group">
               <label for="u-role">Role</label>
               <select id="u-role" v-model="role">
@@ -265,65 +271,81 @@ onMounted(loadUsers);
                 autocomplete="new-password"
               />
             </div>
+
+            <div class="actions">
+              <W3Button type="submit" variant="primary">
+                {{ editingId ? "Update User" : "Create User" }}
+              </W3Button>
+              <W3Button v-if="editingId" type="button" @click="resetForm">Cancel</W3Button>
+            </div>
+          </form>
+        </W3Card>
+
+        <W3Card title="Users List" collapsible class="w3-split-right">
+          <form class="toolbar" @submit.prevent="syncRouteAndLoad(true)">
+            <input v-model="query" type="search" placeholder="Search users..." aria-label="Search users" />
+            <W3Button type="submit" variant="info">Search</W3Button>
+          </form>
+
+          <div v-if="loading" class="muted">Loading users...</div>
+          <div v-else-if="users.length === 0" class="muted">No users found.</div>
+          <div v-else class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Email</th>
+                  <th>Role</th>
+                  <th>Updated</th>
+                  <th style="text-align: right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="user in users" :key="user.id">
+                  <td>{{ user.name }}</td>
+                  <td class="muted">{{ user.email }}</td>
+                  <td>
+                    <W3Badge :variant="roleBadgeVariant(user.role)">{{ user.role }}</W3Badge>
+                  </td>
+                  <td class="muted">{{ formatDate(user.updatedAt || user.createdAt) }}</td>
+                  <td style="text-align: right;">
+                    <div class="actions" style="justify-content: flex-end;">
+                      <W3Button
+                        variant="warning"
+                        square
+                        title="Edit"
+                        :aria-label="`Edit ${user.name}`"
+                        @click="editUser(user)"
+                      >
+                        ✎
+                      </W3Button>
+                      <W3Button
+                        variant="danger"
+                        square
+                        title="Delete"
+                        :aria-label="`Delete ${user.name}`"
+                        @click="deleteUser(user)"
+                      >
+                        ✕
+                      </W3Button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
           </div>
 
-          <div class="actions">
-            <button type="submit" class="btn btn-primary">
-              {{ editingId ? "Update User" : "Create User" }}
-            </button>
-            <button v-if="editingId" type="button" class="btn" @click="resetForm">Cancel</button>
-          </div>
-        </form>
-      </section>
-
-      <section class="card">
-        <form class="toolbar" @submit.prevent="syncRouteAndLoad(true)">
-          <input v-model="query" type="search" placeholder="Search users..." aria-label="Search users" />
-          <button type="submit" class="btn">Search</button>
-        </form>
-
-        <div v-if="loading" class="muted">Loading users...</div>
-        <div v-else-if="users.length === 0" class="muted">No users found.</div>
-        <div v-else class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Email</th>
-                <th>Role</th>
-                <th>Updated</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="user in users" :key="user.id">
-                <td>{{ user.name }}</td>
-                <td class="muted">{{ user.email }}</td>
-                <td>{{ user.role }}</td>
-                <td class="muted">{{ formatDate(user.updatedAt || user.createdAt) }}</td>
-                <td>
-                  <div class="actions">
-                    <button type="button" class="btn btn-sm" @click="editUser(user)">Edit</button>
-                    <button type="button" class="btn btn-sm btn-danger" @click="deleteUser(user)">
-                      Delete
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <PaginationBar
-          :page="pagination.page"
-          :per-page="pagination.perPage"
-          :total="pagination.total"
-          :total-pages="pagination.totalPages"
-          :loading="loading"
-          @update:page="onPageChange"
-          @update:per-page="onPerPageChange"
-        />
-      </section>
+          <PaginationBar
+            :page="pagination.page"
+            :per-page="pagination.perPage"
+            :total="pagination.total"
+            :total-pages="pagination.totalPages"
+            :loading="loading"
+            @update:page="onPageChange"
+            @update:per-page="onPerPageChange"
+          />
+        </W3Card>
+      </div>
     </template>
   </div>
 </template>

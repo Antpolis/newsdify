@@ -13,6 +13,8 @@ const { locale, setLocale, supportedLocales, localeLabels, t } = useI18n();
 const moduleNavItems = computed(() => getEnabledNavItems());
 
 const mobileOpen = ref(false);
+const sidebarCollapsed = ref(false);
+const headerSearch = ref("");
 const themeVersion = ref<"light" | "dark">("light");
 const contentsExpanded = ref(false);
 const termsExpanded = ref(false);
@@ -87,6 +89,19 @@ function handleLocaleChange(event: Event) {
   setLocale(target.value as AdminLocale);
 }
 
+function toggleSidebar() {
+  if (typeof window !== "undefined" && window.innerWidth <= 767) {
+    mobileOpen.value = !mobileOpen.value;
+  } else {
+    sidebarCollapsed.value = !sidebarCollapsed.value;
+  }
+}
+
+function submitHeaderSearch() {
+  const q = headerSearch.value.trim();
+  router.push(q ? { path: "/contents", query: { q } } : { path: "/contents" });
+}
+
 function toggleThemeVersion() {
   themeVersion.value = themeVersion.value === "light" ? "dark" : "light";
   if (typeof document !== "undefined") {
@@ -106,19 +121,32 @@ async function handleLogout() {
 
     <template v-if="authState.user">
       <header class="w3-topbar">
-        <div class="w3-topbar-brand">
+        <div :class="['w3-topbar-brand', { 'is-collapsed': sidebarCollapsed }]">
+          <router-link to="/" class="w3-brand-link">
+            <span class="w3-brand-mark" aria-hidden="true">N</span>
+            <span v-show="!sidebarCollapsed" class="w3-brand-text">{{ t("app.brand") }}</span>
+          </router-link>
           <button
             type="button"
-            class="mobile-menu-btn"
-            :aria-expanded="mobileOpen"
+            class="w3-hamburger-btn"
+            :aria-expanded="!sidebarCollapsed"
             aria-controls="admin-sidebar"
             aria-label="Toggle navigation"
-            @click="mobileOpen = !mobileOpen"
+            @click="toggleSidebar"
           >
             ☰
           </button>
-          <router-link to="/" class="w3-brand-link">{{ t("app.brand") }}</router-link>
         </div>
+
+        <form class="w3-topbar-search" role="search" @submit.prevent="submitHeaderSearch">
+          <input
+            v-model="headerSearch"
+            type="search"
+            placeholder="Search content..."
+            aria-label="Search content"
+            class="w3-topbar-search-input"
+          />
+        </form>
 
         <div class="w3-topbar-actions">
           <button
@@ -152,8 +180,8 @@ async function handleLogout() {
 
       <div v-if="mobileOpen" class="sidebar-backdrop" @click="mobileOpen = false" />
 
-      <div class="w3-body">
-        <aside id="admin-sidebar" :class="['sidebar', { open: mobileOpen }]">
+      <div :class="['w3-body', { 'is-sidebar-collapsed': sidebarCollapsed }]">
+        <aside id="admin-sidebar" :class="['sidebar', { open: mobileOpen, collapsed: sidebarCollapsed }]">
           <div class="sidebar-mobile-header">
             <router-link to="/" class="sidebar-brand">{{ t("app.brand") }}</router-link>
             <button
@@ -346,6 +374,10 @@ async function handleLogout() {
             <div v-if="!authState.initialized" class="boot-loading">{{ t("app.loading") }}</div>
             <router-view v-else />
           </main>
+
+          <footer class="w3-footer">
+            <span>Copyright &copy; {{ t("app.brand") }}</span>
+          </footer>
         </div>
       </div>
     </template>
