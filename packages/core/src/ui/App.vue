@@ -16,11 +16,20 @@ const mobileOpen = ref(false);
 const sidebarCollapsed = ref(false);
 const headerSearch = ref("");
 const themeVersion = ref<"light" | "dark">("light");
-const contentsExpanded = ref(false);
+const expandedContentTypes = ref<Record<string, boolean>>({});
 const termsExpanded = ref(false);
 const modulesExpanded = ref(false);
 
-const isContentsRoute = computed(() => route.path.startsWith("/contents"));
+const ARTICLE_TAXONOMIES = new Set(["category", "tag"]);
+
+const articleTaxonomies = computed(() =>
+  metaState.taxonomies.filter((tax) => ARTICLE_TAXONOMIES.has(tax.name))
+);
+const otherTaxonomies = computed(() =>
+  metaState.taxonomies.filter((tax) => !ARTICLE_TAXONOMIES.has(tax.name))
+);
+const firstOtherTaxonomy = computed(() => otherTaxonomies.value[0]?.name ?? "");
+
 const isTermsRoute = computed(() => route.path.startsWith("/terms"));
 const isModuleRouteActive = computed(() =>
   moduleNavItems.value.some((item) => route.path === item.to || route.path.startsWith(`${item.to}/`))
@@ -47,6 +56,7 @@ const pageUsageTitle = computed(() => {
       : null;
     return tax ? `Manage ${tax.pluralLabel || `${tax.label}s`}` : "Manage Terms";
   }
+  if (route.path.startsWith("/media/")) return "Edit Media";
   if (route.path.startsWith("/media")) return "Media Library";
   if (route.path.startsWith("/menus")) return "Menu Builder";
   if (route.path.startsWith("/users")) return "Manage Users";
@@ -59,8 +69,19 @@ const breadcrumbCurrent = computed(() => {
   if (route.path === "/") return t("nav.dashboard");
   if (route.path.startsWith("/contents/new")) return "Add Content";
   if (route.path.startsWith("/contents/")) return "Edit Content";
-  if (route.path.startsWith("/contents")) return t("nav.contents");
-  if (route.path.startsWith("/terms")) return t("nav.terms");
+  if (route.path.startsWith("/contents")) {
+    const ct = activeContentType.value
+      ? metaState.contentTypes.find((c) => c.name === activeContentType.value)
+      : null;
+    return ct ? (ct.pluralLabel || `${ct.label}s`) : t("nav.contents");
+  }
+  if (route.path.startsWith("/terms")) {
+    const tax = activeTaxonomy.value
+      ? metaState.taxonomies.find((x) => x.name === activeTaxonomy.value)
+      : null;
+    return tax ? (tax.pluralLabel || `${tax.label}s`) : t("nav.terms");
+  }
+  if (route.path.startsWith("/media/")) return "Edit Media";
   if (route.path.startsWith("/media")) return t("nav.media");
   if (route.path.startsWith("/menus")) return t("nav.menus");
   if (route.path.startsWith("/users")) return t("nav.users");
@@ -78,6 +99,10 @@ const activeContentType = computed(() =>
   route.path === "/contents" && typeof route.query.type === "string" ? route.query.type : ""
 );
 
+const activeNewContentType = computed(() =>
+  route.path === "/contents/new" && typeof route.query.type === "string" ? route.query.type : ""
+);
+
 const activeTaxonomy = computed(() => {
   if (route.path !== "/terms") return "";
   return typeof route.query.taxonomy === "string" && route.query.taxonomy
@@ -85,11 +110,31 @@ const activeTaxonomy = computed(() => {
     : firstTaxonomy.value;
 });
 
-const showContentsSubmenu = computed(
-  () => contentsExpanded.value || isContentsRoute.value
+const isArticleTaxonomyRoute = computed(
+  () => isTermsRoute.value && ARTICLE_TAXONOMIES.has(activeTaxonomy.value)
 );
+
+const isOtherTermsRoute = computed(
+  () => isTermsRoute.value && !ARTICLE_TAXONOMIES.has(activeTaxonomy.value)
+);
+
+function isContentTypeActive(typeName: string): boolean {
+  if (activeContentType.value === typeName || activeNewContentType.value === typeName) {
+    return true;
+  }
+  return typeName === "article" && isArticleTaxonomyRoute.value;
+}
+
+function isContentTypeSubmenuOpen(typeName: string): boolean {
+  return Boolean(expandedContentTypes.value[typeName]) || isContentTypeActive(typeName);
+}
+
+function toggleContentTypeSubmenu(typeName: string) {
+  expandedContentTypes.value[typeName] = !expandedContentTypes.value[typeName];
+}
+
 const showTermsSubmenu = computed(
-  () => termsExpanded.value || isTermsRoute.value
+  () => termsExpanded.value || isOtherTermsRoute.value
 );
 const showModulesSubmenu = computed(
   () => modulesExpanded.value || isModuleRouteActive.value
@@ -101,10 +146,6 @@ watch(
     mobileOpen.value = false;
   }
 );
-
-function handleContentsClick() {
-  contentsExpanded.value = !contentsExpanded.value;
-}
 
 function handleTermsClick() {
   termsExpanded.value = !termsExpanded.value;
@@ -227,53 +268,91 @@ async function handleLogout() {
               <span>{{ t("nav.dashboard") }}</span>
             </router-link>
 
-            <div class="sidebar-group">
+            <div
+              v-for="ct in metaState.contentTypes"
+              :key="ct.name"
+              class="sidebar-group"
+            >
               <div class="sidebar-group-header">
                 <router-link
-                  to="/contents"
+                  :to="{ path: '/contents', query: { type: ct.name } }"
                   class="sidebar-link sidebar-group-link"
-                  :class="{ 'router-link-active': isContentsRoute && !activeContentType }"
-                  @click="handleContentsClick"
+                  :class="{ 'router-link-active': isContentTypeActive(ct.name) }"
+                  @click="expandedContentTypes[ct.name] = true"
                 >
-                  <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                  <span>{{ t("nav.contents") }}</span>
+                  <svg
+                    v-if="ct.name === 'page'"
+                    class="w3-nav-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <rect x="4" y="4" width="16" height="16" rx="2" />
+                    <line x1="8" y1="9" x2="16" y2="9" />
+                    <line x1="8" y1="13" x2="16" y2="13" />
+                    <line x1="8" y1="17" x2="12" y2="17" />
+                  </svg>
+                  <svg
+                    v-else
+                    class="w3-nav-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2"
+                  >
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="16" y1="13" x2="8" y2="13" />
+                    <line x1="16" y1="17" x2="8" y2="17" />
+                  </svg>
+                  <span>{{ ct.pluralLabel || `${ct.label}s` }}</span>
                 </router-link>
                 <button
                   type="button"
                   class="sidebar-group-toggle"
-                  :aria-expanded="showContentsSubmenu"
-                  aria-label="Toggle contents submenu"
-                  @click="contentsExpanded = !contentsExpanded"
+                  :aria-expanded="isContentTypeSubmenuOpen(ct.name)"
+                  :aria-label="`Toggle ${ct.pluralLabel || `${ct.label}s`} submenu`"
+                  @click="toggleContentTypeSubmenu(ct.name)"
                 >
-                  {{ showContentsSubmenu ? "▾" : "▸" }}
+                  {{ isContentTypeSubmenuOpen(ct.name) ? "▾" : "▸" }}
                 </button>
               </div>
-              <div v-show="showContentsSubmenu" class="sidebar-submenu">
+              <div v-show="isContentTypeSubmenuOpen(ct.name)" class="sidebar-submenu">
                 <router-link
-                  to="/contents"
-                  class="sidebar-sublink"
-                  :class="{ 'router-link-active': route.path === '/contents' && !activeContentType }"
-                >
-                  All {{ t("nav.contents") }}
-                </router-link>
-                <router-link
-                  v-for="ct in metaState.contentTypes"
-                  :key="ct.name"
                   :to="{ path: '/contents', query: { type: ct.name } }"
                   class="sidebar-sublink"
-                  :class="{ 'router-link-active': activeContentType === ct.name }"
+                  :class="{ 'router-link-active': route.path === '/contents' && activeContentType === ct.name }"
                 >
-                  {{ ct.pluralLabel || `${ct.label}s` }}
+                  All {{ ct.pluralLabel || `${ct.label}s` }}
                 </router-link>
+                <router-link
+                  :to="{ path: '/contents/new', query: { type: ct.name } }"
+                  class="sidebar-sublink"
+                  :class="{ 'router-link-active': route.path === '/contents/new' && activeNewContentType === ct.name }"
+                >
+                  Add New
+                </router-link>
+                <template v-if="ct.name === 'article'">
+                  <router-link
+                    v-for="tax in articleTaxonomies"
+                    :key="tax.name"
+                    :to="{ path: '/terms', query: { taxonomy: tax.name } }"
+                    class="sidebar-sublink"
+                    :class="{ 'router-link-active': activeTaxonomy === tax.name }"
+                  >
+                    {{ tax.pluralLabel || `${tax.label}s` }}
+                  </router-link>
+                </template>
               </div>
             </div>
 
-            <div class="sidebar-group">
+            <div v-if="otherTaxonomies.length > 0" class="sidebar-group">
               <div class="sidebar-group-header">
                 <router-link
-                  :to="{ path: '/terms', query: { taxonomy: firstTaxonomy } }"
+                  :to="{ path: '/terms', query: { taxonomy: firstOtherTaxonomy } }"
                   class="sidebar-link sidebar-group-link"
-                  :class="{ 'router-link-active': isTermsRoute }"
+                  :class="{ 'router-link-active': isOtherTermsRoute }"
                   @click="handleTermsClick"
                 >
                   <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
@@ -291,7 +370,7 @@ async function handleLogout() {
               </div>
               <div v-show="showTermsSubmenu" class="sidebar-submenu">
                 <router-link
-                  v-for="tax in metaState.taxonomies"
+                  v-for="tax in otherTaxonomies"
                   :key="tax.name"
                   :to="{ path: '/terms', query: { taxonomy: tax.name } }"
                   class="sidebar-sublink"

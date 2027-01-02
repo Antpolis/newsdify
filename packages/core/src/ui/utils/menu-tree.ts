@@ -136,6 +136,62 @@ export function outdentItem(items: EditableMenuItem[], id: string): EditableMenu
   return next;
 }
 
+export type MenuDropPosition = "before" | "inside" | "after";
+
+function containsId(item: EditableMenuItem, targetId: string): boolean {
+  if (item.id === targetId) return true;
+  for (const child of item.children ?? []) {
+    if (containsId(child, targetId)) return true;
+  }
+  return false;
+}
+
+export function canDropItem(
+  items: EditableMenuItem[],
+  dragId: string,
+  targetId: string,
+  position: MenuDropPosition,
+  maxDepth = MAX_MENU_DEPTH
+): boolean {
+  if (!dragId || !targetId || dragId === targetId) return false;
+  const dragLoc = findLocation(items, dragId);
+  const targetLoc = findLocation(items, targetId);
+  if (!dragLoc || !targetLoc) return false;
+
+  const dragItem = dragLoc.list[dragLoc.index];
+  if (containsId(dragItem, targetId)) return false;
+
+  const newDepth = position === "inside" ? targetLoc.depth + 1 : targetLoc.depth;
+  const deepestDescendant = newDepth + getSubtreeHeight(dragItem) - 1;
+  return deepestDescendant <= maxDepth;
+}
+
+export function moveItemToTarget(
+  items: EditableMenuItem[],
+  dragId: string,
+  targetId: string,
+  position: MenuDropPosition,
+  maxDepth = MAX_MENU_DEPTH
+): EditableMenuItem[] {
+  if (!canDropItem(items, dragId, targetId, position, maxDepth)) return items;
+  const next = cloneTree(items);
+  const dragLoc = findLocation(next, dragId);
+  if (!dragLoc) return items;
+
+  const [dragItem] = dragLoc.list.splice(dragLoc.index, 1);
+  const targetLoc = findLocation(next, targetId);
+  if (!targetLoc) return items;
+
+  if (position === "inside") {
+    targetLoc.list[targetLoc.index].children.push(dragItem);
+  } else if (position === "before") {
+    targetLoc.list.splice(targetLoc.index, 0, dragItem);
+  } else {
+    targetLoc.list.splice(targetLoc.index + 1, 0, dragItem);
+  }
+  return next;
+}
+
 export function removeItemById(items: EditableMenuItem[], id: string): EditableMenuItem[] {
   const next = cloneTree(items);
   const loc = findLocation(next, id);

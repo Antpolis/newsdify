@@ -287,6 +287,30 @@ async function removeMedia(item: MediaItem) {
 }
 
 import { W3Card } from "../components/w3";
+import MediaEditView from "./MediaEditView.vue";
+
+const activeMediaId = ref<string | null>(null);
+
+function openMediaModal(id: string) {
+  activeMediaId.value = id;
+}
+
+function closeMediaModal() {
+  activeMediaId.value = null;
+}
+
+function onMediaUpdated(updated: MediaItem) {
+  const idx = items.value.findIndex((m) => m.id === updated.id);
+  if (idx !== -1) {
+    items.value[idx] = { ...items.value[idx], ...updated };
+  }
+}
+
+function onMediaDeleted(id: string) {
+  items.value = items.value.filter((m) => m.id !== id);
+  pagination.value.total = Math.max(0, pagination.value.total - 1);
+  activeMediaId.value = null;
+}
 
 onMounted(loadData);
 </script>
@@ -337,20 +361,30 @@ onMounted(loadData);
       <div v-if="loading" class="muted">Loading media...</div>
       <div v-else-if="items.length === 0" class="muted">No media found.</div>
       <div v-else class="media-grid">
-        <article v-for="item in items" :key="item.id" class="card" style="margin-bottom: 0;">
-          <img
-            v-if="isImage(item.mimeType)"
-            :src="item.url"
-            :alt="item.alt || item.path"
-            class="media-preview"
-          />
-          <div v-else class="media-file-placeholder">{{ item.mimeType }}</div>
+        <article v-for="item in items" :key="item.id" class="card media-library-card" style="margin-bottom: 0;">
+          <button
+            type="button"
+            class="media-card-link"
+            @click="openMediaModal(item.id)"
+          >
+            <img
+              v-if="isImage(item.mimeType)"
+              :src="item.url"
+              :alt="item.alt || item.path"
+              class="media-preview"
+            />
+            <div v-else class="media-file-placeholder">{{ item.mimeType }}</div>
 
-          <p class="muted" style="margin: 0.5rem 0;">
-            {{ formatSize(item.sizeBytes) }}
-            <span v-if="item.width && item.height"> · {{ item.width }}×{{ item.height }}</span>
-            <span v-if="item.updatedAt"> · Updated {{ formatDate(item.updatedAt) }}</span>
-          </p>
+            <div class="media-card-title">
+              {{ item.alt || item.path.split("/").pop() || item.path }}
+            </div>
+
+            <p class="muted" style="margin: 0.25rem 0 0.5rem;">
+              {{ formatSize(item.sizeBytes) }}
+              <span v-if="item.width && item.height"> · {{ item.width }}×{{ item.height }}</span>
+              <span v-if="item.updatedAt"> · {{ formatDate(item.updatedAt) }}</span>
+            </p>
+          </button>
 
           <div v-if="item.terms && item.terms.length > 0" class="media-term-chips" style="display: flex; flex-wrap: wrap; gap: 0.25rem; margin-bottom: 0.5rem;">
             <span
@@ -362,30 +396,16 @@ onMounted(loadData);
             </span>
           </div>
 
-          <div class="form-group">
-            <label>Alt Text</label>
-            <input v-model="altDrafts[item.id]" type="text" :disabled="!canMutate" />
-          </div>
-
-          <div v-if="canMutate" class="form-group">
-            <label>Terms</label>
-            <AsyncEntityPicker
-              v-model:model-values="termDrafts[item.id]"
-              multiple
-              :fetch-items="fetchTerms"
-              :hydrate-item="hydrateTerm"
-              :initial-items="toTermPickerItems(item.terms)"
-              placeholder="Search terms..."
-              aria-label="Media terms"
-            />
-          </div>
-
-          <div v-if="canMutate" class="actions">
-            <button type="button" class="btn btn-sm" @click="saveAlt(item.id)">Save Alt</button>
-            <button type="button" class="btn btn-sm" @click="saveTerms(item.id)">
-              Save Terms
+          <div class="actions">
+            <button type="button" class="btn btn-sm" @click="openMediaModal(item.id)">
+              {{ canMutate ? "Edit" : "View" }}
             </button>
-            <button type="button" class="btn btn-sm btn-danger" @click="removeMedia(item)">
+            <button
+              v-if="canMutate"
+              type="button"
+              class="btn btn-sm btn-danger"
+              @click="removeMedia(item)"
+            >
               Delete
             </button>
           </div>
@@ -402,5 +422,51 @@ onMounted(loadData);
         @update:per-page="onPerPageChange"
       />
     </W3Card>
+
+    <MediaEditView
+      v-if="activeMediaId"
+      :media-id-prop="activeMediaId"
+      modal
+      @close="closeMediaModal"
+      @updated="onMediaUpdated"
+      @deleted="onMediaDeleted"
+    />
   </div>
 </template>
+
+<style scoped>
+.media-library-card {
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.media-library-card:hover {
+  border-color: #0d99ff;
+  box-shadow: 0 4px 12px rgba(13, 153, 255, 0.1);
+}
+
+.media-card-link {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  text-align: left;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.media-card-title {
+  margin-top: 0.5rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: #1e293b;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.media-card-link:hover .media-card-title {
+  color: #0d99ff;
+}
+</style>
