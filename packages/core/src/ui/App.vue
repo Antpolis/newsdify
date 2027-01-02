@@ -346,9 +346,12 @@ async function handleLogout() {
 
         <div class="w3-workspace">
           <div class="w3-breadcrumb" aria-label="Breadcrumb">
-            <router-link to="/" class="w3-breadcrumb-root">CMS</router-link>
-            <span class="w3-breadcrumb-sep">/</span>
-            <span class="w3-breadcrumb-current">{{ breadcrumbCurrent }}</span>
+            <h1 class="w3-page-title">{{ breadcrumbCurrent }}</h1>
+            <div class="w3-breadcrumb-trail">
+              <router-link to="/" class="w3-breadcrumb-root">CMS</router-link>
+              <span class="w3-breadcrumb-sep">/</span>
+              <span class="w3-breadcrumb-current">{{ breadcrumbCurrent }}</span>
+            </div>
           </div>
 
           <main class="main-content">
