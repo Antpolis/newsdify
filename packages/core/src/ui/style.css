@@ -436,32 +436,33 @@ a:hover {
 }
 
 .sidebar-sublink {
-  color: rgba(255, 255, 255, 0.68);
-  font-size: 12px;
-  padding: 0.38rem 1.15rem 0.38rem 2rem;
+  color: var(--muted);
+  font-size: 12.5px;
+  padding: 0.4rem 1.25rem 0.4rem 2.25rem;
   text-decoration: none;
   position: relative;
+  transition: color 0.15s ease;
 }
 
 .sidebar-sublink::before {
   content: "–";
   position: absolute;
-  left: 1.25rem;
-  color: rgba(255, 255, 255, 0.5);
+  left: 1.4rem;
+  color: var(--muted);
 }
 
 .sidebar-sublink:hover {
-  color: #ffffff;
+  color: var(--primary);
   text-decoration: none;
 }
 
 .sidebar-sublink.router-link-active {
-  color: #ffffff;
+  color: var(--primary);
   font-weight: 500;
 }
 
 .sidebar-sublink.router-link-active::before {
-  color: #ffffff;
+  color: var(--primary);
 }
 
 .main-content {
