@@ -1,0 +1,102 @@
+
+.ai-tabs-1 .nav-tabs .nav-link.active {
+    color: var(--primary) !important;
+}
+
+.ai-tabs-1 .nav-tabs .nav-link.active:after {
+    content: "";
+    position: absolute;
+    background-color: var(--primary);
+    height: 5px;
+    width: 100%;
+    bottom: -7px;
+    left: 0;
+    border-radius: 0.375rem 0.375rem 0 0;
+}
+
+.check-ai .form-check-input:checked+.form-check-label,
+.check-ai .form-check-input+.form-check-label {
+    border: 1px solid var(--color-bordercolor);
+    border-radius: 0.375rem;
+    background-color: var(--rgba-primary-1);
+    padding: 10px;
+    margin: 0;
+}
+
+.check-ai .form-check-input+.form-check-label {
+    background-color: var(--color-light);
+}
+
+.check-ai .form-check .form-check-input {
+    position: absolute;
+    left: 6px;
+    margin: 0;
+    top: 12px;
+}
+
+.check-ai .form-check .form-check-input:checked {
+    left: 6px;
+    top: 12px;
+}
+
+.back-theme-ai .form-check .form-check-input:checked+span:after {
+    top: -0.105rem;
+    left: -0.313rem;
+    opacity: 1;
+    cursor: pointer;
+}
+
+.back-theme-ai .form-check span:after {
+    content: "";
+    position: absolute;
+    content: "";
+    border: 0.125rem solid #000;
+    width: 1.875rem;
+    height: 1.875rem;
+    border-radius: 50%;
+    opacity: 0;
+}
+
+.back-theme-ai .form-check .form-check-input:checked[type="radio"] {
+    --tw-form-check-bg-image: none;
+}
+
+.upload-img .dlab-message {
+    margin: 0 !important;
+}
+
+.ai-slider .noUi-handle {
+    width: 20px;
+    height: 20px;
+    border: 3px solid #fff;
+    box-shadow: 0px 0px 30px rgba(70, 49, 125, 0.5);
+}
+
+.tagify__tag {
+    background-color: var(--color-light);
+}
+
+[data-theme-version="dark"] .setting-list svg path {
+    stroke: #fff;
+}
+
+.minicolors-theme-default .minicolors-swatch {
+  right: 0;
+  top: 0;
+  left: auto;
+  height: 100%;
+  width: 2.1875rem;
+  cursor: pointer;
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+.minicolors-swatch-color {
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+.example.style-1 .minicolors-swatch {
+  position: unset;
+  width: 45px;
+  height: 45px;
+}
+.example.style-1 .minicolors-swatch, .example.style-1 .minicolors-swatch span {
+  border-radius: var(--radius-md);
+}

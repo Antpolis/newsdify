@@ -57,6 +57,15 @@ const pagination = ref<PaginationMeta>({
 const loading = ref(false);
 const error = ref("");
 const syncingRoute = ref(false);
+const filterOpen = ref(true);
+const listOpen = ref(true);
+
+function resetFilters() {
+  typeFilter.value = "";
+  statusFilter.value = "";
+  query.value = "";
+  syncRouteAndLoad(true);
+}
 
 const newContentTo = computed(() =>
   typeFilter.value ? { path: "/contents/new", query: { type: typeFilter.value } } : "/contents/new"
@@ -174,91 +183,130 @@ onMounted(loadContents);
 
 <template>
   <div>
-    <div class="page-header">
-      <h1>{{ pageTitle }}</h1>
-      <router-link :to="newContentTo" class="btn btn-primary">New Content</router-link>
-    </div>
-
-    <div class="card">
-      <form class="toolbar" @submit.prevent="syncRouteAndLoad(true)">
-        <select v-model="typeFilter" @change="syncRouteAndLoad(true)">
-          <option value="">All types</option>
-          <option v-for="ct in metaState.contentTypes" :key="ct.name" :value="ct.name">
-            {{ ct.label }}
-          </option>
-        </select>
-
-        <select v-model="statusFilter" @change="syncRouteAndLoad(true)">
-          <option value="">All statuses</option>
-          <option v-for="st in metaState.contentStatuses" :key="st.name" :value="st.name">
-            {{ st.label }}
-          </option>
-        </select>
-
-        <input v-model="query" type="search" placeholder="Search..." aria-label="Search contents" />
-        <button type="submit" class="btn">Filter</button>
-      </form>
-
-      <div v-if="error" class="alert alert-error">{{ error }}</div>
-
-      <div v-if="loading" class="muted">Loading contents...</div>
-      <div v-else-if="contents.length === 0" class="muted">No contents found.</div>
-      <div v-else class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Title</th>
-              <th>Type</th>
-              <th>Slug</th>
-              <th>Status</th>
-              <th>Published</th>
-              <th>Updated</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="item in contents" :key="item.id">
-              <td>
-                <router-link :to="`/contents/${item.id}`">{{ item.title }}</router-link>
-              </td>
-              <td>{{ item.type }}</td>
-              <td class="muted">{{ item.slug }}</td>
-              <td>
-                <span :class="['badge', item.status === 'published' ? 'badge-published' : 'badge-draft']">
-                  {{ item.status }}
-                </span>
-              </td>
-              <td class="muted">{{ formatDate(item.publishedAt) }}</td>
-              <td class="muted">{{ formatDate(item.updatedAt) }}</td>
-              <td>
-                <div class="actions">
-                  <router-link :to="`/contents/${item.id}`" class="btn btn-sm">
-                    {{ canEditContent(item.authorId) ? "Edit" : "View" }}
-                  </router-link>
-                  <button
-                    v-if="canEditContent(item.authorId)"
-                    type="button"
-                    class="btn btn-sm btn-danger"
-                    @click="removeContent(item)"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+    <!-- W3CRM Collapsible Filter Card -->
+    <div class="card w3-section-card">
+      <div class="w3-card-header" @click="filterOpen = !filterOpen">
+        <span class="w3-card-title">
+          <svg class="w3-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+          Filter
+        </span>
+        <button type="button" class="w3-collapse-btn" :aria-expanded="filterOpen" aria-label="Toggle filter">
+          {{ filterOpen ? "▴" : "▾" }}
+        </button>
       </div>
 
-      <PaginationBar
-        :page="pagination.page"
-        :per-page="pagination.perPage"
-        :total="pagination.total"
-        :total-pages="pagination.totalPages"
-        :loading="loading"
-        @update:page="onPageChange"
-        @update:per-page="onPerPageChange"
-      />
+      <div v-show="filterOpen" class="w3-card-body">
+        <form class="w3-filter-grid" @submit.prevent="syncRouteAndLoad(true)">
+          <input v-model="query" type="search" placeholder="Title or keyword..." aria-label="Search contents" />
+
+          <select v-model="typeFilter" @change="syncRouteAndLoad(true)">
+            <option value="">All types</option>
+            <option v-for="ct in metaState.contentTypes" :key="ct.name" :value="ct.name">
+              {{ ct.label }}
+            </option>
+          </select>
+
+          <select v-model="statusFilter" @change="syncRouteAndLoad(true)">
+            <option value="">Select Status</option>
+            <option v-for="st in metaState.contentStatuses" :key="st.name" :value="st.name">
+              {{ st.label }}
+            </option>
+          </select>
+
+          <div class="w3-filter-actions">
+            <button type="submit" class="btn w3-btn-info">Filter</button>
+            <button type="button" class="btn btn-danger" @click="resetFilters">Remove Filter</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- W3CRM Standalone Primary Action Row -->
+    <div class="w3-action-bar">
+      <router-link :to="newContentTo" class="btn btn-primary">Add Content</router-link>
+    </div>
+
+    <!-- W3CRM Collapsible Content List Card -->
+    <div class="card w3-section-card">
+      <div class="w3-card-header" @click="listOpen = !listOpen">
+        <span class="w3-card-title">
+          <svg class="w3-card-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+          {{ pageTitle }} List
+        </span>
+        <button type="button" class="w3-collapse-btn" :aria-expanded="listOpen" aria-label="Toggle list">
+          {{ listOpen ? "▴" : "▾" }}
+        </button>
+      </div>
+
+      <div v-show="listOpen" class="w3-card-body">
+        <div v-if="error" class="alert alert-error">{{ error }}</div>
+
+        <div v-if="loading" class="muted">Loading contents...</div>
+        <div v-else-if="contents.length === 0" class="muted">No contents found.</div>
+        <div v-else class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Title</th>
+                <th>Type</th>
+                <th>Slug</th>
+                <th>Status</th>
+                <th>Published</th>
+                <th>Updated</th>
+                <th style="text-align: right;">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in contents" :key="item.id">
+                <td>
+                  <router-link :to="`/contents/${item.id}`">{{ item.title }}</router-link>
+                </td>
+                <td>{{ item.type }}</td>
+                <td class="muted">{{ item.slug }}</td>
+                <td>
+                  <span :class="['badge', item.status === 'published' ? 'badge-published' : 'badge-draft']">
+                    {{ item.status }}
+                  </span>
+                </td>
+                <td class="muted">{{ formatDate(item.publishedAt) }}</td>
+                <td class="muted">{{ formatDate(item.updatedAt) }}</td>
+                <td style="text-align: right;">
+                  <div class="actions" style="justify-content: flex-end;">
+                    <router-link
+                      :to="`/contents/${item.id}`"
+                      class="w3-action-btn w3-action-edit"
+                      :title="canEditContent(item.authorId) ? 'Edit' : 'View'"
+                      :aria-label="canEditContent(item.authorId) ? `Edit ${item.title}` : `View ${item.title}`"
+                    >
+                      ✎
+                    </router-link>
+                    <button
+                      v-if="canEditContent(item.authorId)"
+                      type="button"
+                      class="w3-action-btn w3-action-delete"
+                      title="Delete"
+                      :aria-label="`Delete ${item.title}`"
+                      @click="removeContent(item)"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <PaginationBar
+          :page="pagination.page"
+          :per-page="pagination.perPage"
+          :total="pagination.total"
+          :total-pages="pagination.totalPages"
+          :loading="loading"
+          @update:page="onPageChange"
+          @update:per-page="onPerPageChange"
+        />
+      </div>
     </div>
   </div>
 </template>

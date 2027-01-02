@@ -1,0 +1,54 @@
+
+.ck.ck-reset.ck-editor {
+    border: 0.0625rem solid var(--rgba-primary-1);
+}
+
+.ck.ck-editor .ck.ck-button {
+    padding: 0.375rem 0.5rem;
+    background-color: #fff;
+    color: #374557;
+    font-weight: 900;
+    border: 0.0625rem solid #F0F0F1;
+    cursor: pointer;
+}
+
+.ck.ck-editor .ck-content {
+    background-color: #f7f7f7;
+    border-width: 0.0625rem 0 0;
+    border-color: rgba(0, 0, 0, 0.1);
+    min-height: 12.5rem;
+    border: 0.0625rem solid var(--rgba-primary-1) !important;
+}
+
+.ck.ck-editor__main>.ck-editor__editable {
+    background: #fff !important;
+}
+
+.ck.ck-editor .ck.ck-toolbar {
+    background-color: #fff;
+    border: 0;
+    padding: 0.3125rem 0.625rem;
+}
+
+.ck-editor__editable {
+    background-color: #f7f7f7 !important;
+}
+
+.ck.ck-toolbar .ck.ck-toolbar__separator {
+    display: none !important;
+}
+
+[data-theme-version="dark"] .ck.ck-editor .ck.ck-toolbar,
+[data-theme-version="dark"] .ck.ck-editor__main>.ck-editor__editable {
+    background: #1E1E1E !important;
+}
+
+[data-theme-version="dark"] .ck.ck-editor .ck.ck-button {
+    border-color: #444444;
+    color: #fff;
+    background-color: #1E1E1E;
+}
+
+[data-theme-version="dark"] .ck.ck-editor .ck-content {
+    border: 0.0625rem solid #444444 !important;
+}

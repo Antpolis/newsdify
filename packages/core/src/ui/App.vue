@@ -13,6 +13,7 @@ const { locale, setLocale, supportedLocales, localeLabels, t } = useI18n();
 const moduleNavItems = computed(() => getEnabledNavItems());
 
 const mobileOpen = ref(false);
+const themeVersion = ref<"light" | "dark">("light");
 const contentsExpanded = ref(false);
 const termsExpanded = ref(false);
 const modulesExpanded = ref(false);
@@ -25,6 +26,22 @@ const isTermsRoute = computed(() => route.path.startsWith("/terms"));
 const isModuleRouteActive = computed(() =>
   moduleNavItems.value.some((item) => route.path === item.to || route.path.startsWith(`${item.to}/`))
 );
+
+const breadcrumbCurrent = computed(() => {
+  if (route.path === "/") return t("nav.dashboard");
+  if (route.path.startsWith("/contents/new")) return "Add Content";
+  if (route.path.startsWith("/contents/")) return "Edit Content";
+  if (route.path.startsWith("/contents")) return t("nav.contents");
+  if (route.path.startsWith("/terms")) return t("nav.terms");
+  if (route.path.startsWith("/media")) return t("nav.media");
+  if (route.path.startsWith("/users")) return t("nav.users");
+  if (route.path.startsWith("/settings")) return t("nav.settings");
+  if (route.path.startsWith("/setup")) return t("nav.setup");
+  const mod = moduleNavItems.value.find(
+    (item) => route.path === item.to || route.path.startsWith(`${item.to}/`)
+  );
+  return mod ? mod.label : t("nav.dashboard");
+});
 
 const firstTaxonomy = computed(() => metaState.taxonomies[0]?.name ?? "category");
 
@@ -69,6 +86,13 @@ function handleLocaleChange(event: Event) {
   setLocale(target.value as AdminLocale);
 }
 
+function toggleThemeVersion() {
+  themeVersion.value = themeVersion.value === "light" ? "dark" : "light";
+  if (typeof document !== "undefined") {
+    document.body.setAttribute("data-theme-version", themeVersion.value);
+  }
+}
+
 async function handleLogout() {
   await logout();
   router.push({ name: "login" });
@@ -80,180 +104,33 @@ async function handleLogout() {
     <div v-if="isNavigating" class="nav-progress-bar" :aria-label="t('app.loadingPage')" />
 
     <template v-if="authState.user">
-      <header class="mobile-header">
-        <button
-          type="button"
-          class="mobile-menu-btn"
-          :aria-expanded="mobileOpen"
-          aria-controls="admin-sidebar"
-          aria-label="Toggle navigation"
-          @click="mobileOpen = !mobileOpen"
-        >
-          ☰
-        </button>
-        <router-link to="/" class="sidebar-brand">{{ t("app.brand") }}</router-link>
-      </header>
-
-      <div v-if="mobileOpen" class="sidebar-backdrop" @click="mobileOpen = false" />
-
-      <aside id="admin-sidebar" :class="['sidebar', { open: mobileOpen }]">
-        <div class="sidebar-header">
-          <router-link to="/" class="sidebar-brand">{{ t("app.brand") }}</router-link>
+      <header class="w3-topbar">
+        <div class="w3-topbar-brand">
           <button
             type="button"
-            class="mobile-close-btn"
-            aria-label="Close navigation"
-            @click="mobileOpen = false"
+            class="mobile-menu-btn"
+            :aria-expanded="mobileOpen"
+            aria-controls="admin-sidebar"
+            aria-label="Toggle navigation"
+            @click="mobileOpen = !mobileOpen"
           >
-            ✕
+            ☰
           </button>
+          <router-link to="/" class="w3-brand-link">{{ t("app.brand") }}</router-link>
         </div>
 
-        <nav class="sidebar-nav" aria-label="Admin navigation">
-          <router-link to="/" class="sidebar-link" exact-active-class="router-link-active">
-            {{ t("nav.dashboard") }}
-          </router-link>
-
-          <div
-            class="sidebar-group"
-            @mouseenter="contentsHovered = true"
-            @mouseleave="contentsHovered = false"
-            @focusin="contentsHovered = true"
-            @focusout="contentsHovered = false"
+        <div class="w3-topbar-actions">
+          <button
+            type="button"
+            class="w3-topbar-theme-btn"
+            :aria-label="themeVersion === 'light' ? 'Switch to dark mode' : 'Switch to light mode'"
+            :title="themeVersion === 'light' ? 'Dark mode' : 'Light mode'"
+            @click="toggleThemeVersion"
           >
-            <div class="sidebar-group-header">
-              <router-link
-                to="/contents"
-                class="sidebar-link sidebar-group-link"
-                :class="{ 'router-link-active': isContentsRoute && !activeContentType }"
-                @click="handleContentsClick"
-              >
-                {{ t("nav.contents") }}
-              </router-link>
-              <button
-                type="button"
-                class="sidebar-group-toggle"
-                :aria-expanded="showContentsSubmenu"
-                aria-label="Toggle contents submenu"
-                @click="contentsExpanded = !contentsExpanded"
-              >
-                {{ showContentsSubmenu ? "▾" : "▸" }}
-              </button>
-            </div>
-            <div v-show="showContentsSubmenu" class="sidebar-submenu">
-              <router-link
-                to="/contents"
-                class="sidebar-sublink"
-                :class="{ 'router-link-active': route.path === '/contents' && !activeContentType }"
-              >
-                All {{ t("nav.contents") }}
-              </router-link>
-              <router-link
-                v-for="ct in metaState.contentTypes"
-                :key="ct.name"
-                :to="{ path: '/contents', query: { type: ct.name } }"
-                class="sidebar-sublink"
-                :class="{ 'router-link-active': activeContentType === ct.name }"
-              >
-                {{ ct.pluralLabel || `${ct.label}s` }}
-              </router-link>
-            </div>
-          </div>
-
-          <div
-            class="sidebar-group"
-            @mouseenter="termsHovered = true"
-            @mouseleave="termsHovered = false"
-            @focusin="termsHovered = true"
-            @focusout="termsHovered = false"
-          >
-            <div class="sidebar-group-header">
-              <router-link
-                :to="{ path: '/terms', query: { taxonomy: firstTaxonomy } }"
-                class="sidebar-link sidebar-group-link"
-                :class="{ 'router-link-active': isTermsRoute }"
-                @click="handleTermsClick"
-              >
-                {{ t("nav.terms") }}
-              </router-link>
-              <button
-                type="button"
-                class="sidebar-group-toggle"
-                :aria-expanded="showTermsSubmenu"
-                aria-label="Toggle terms submenu"
-                @click="termsExpanded = !termsExpanded"
-              >
-                {{ showTermsSubmenu ? "▾" : "▸" }}
-              </button>
-            </div>
-            <div v-show="showTermsSubmenu" class="sidebar-submenu">
-              <router-link
-                v-for="tax in metaState.taxonomies"
-                :key="tax.name"
-                :to="{ path: '/terms', query: { taxonomy: tax.name } }"
-                class="sidebar-sublink"
-                :class="{ 'router-link-active': activeTaxonomy === tax.name }"
-              >
-                {{ tax.pluralLabel || `${tax.label}s` }}
-              </router-link>
-            </div>
-          </div>
-
-          <router-link to="/media" class="sidebar-link">{{ t("nav.media") }}</router-link>
-          <router-link v-if="authState.user.role === 'admin'" to="/users" class="sidebar-link">
-            {{ t("nav.users") }}
-          </router-link>
-
-          <div
-            v-if="moduleNavItems.length > 0"
-            class="sidebar-group"
-            @mouseenter="modulesHovered = true"
-            @mouseleave="modulesHovered = false"
-            @focusin="modulesHovered = true"
-            @focusout="modulesHovered = false"
-          >
-            <div class="sidebar-group-header">
-              <button
-                type="button"
-                class="sidebar-link sidebar-group-link sidebar-btn-link"
-                :class="{ 'router-link-active': isModuleRouteActive }"
-                :aria-expanded="showModulesSubmenu"
-                @click="modulesExpanded = !modulesExpanded"
-              >
-                {{ t("nav.modules") }}
-              </button>
-              <button
-                type="button"
-                class="sidebar-group-toggle"
-                :aria-expanded="showModulesSubmenu"
-                aria-label="Toggle modules submenu"
-                @click="modulesExpanded = !modulesExpanded"
-              >
-                {{ showModulesSubmenu ? "▾" : "▸" }}
-              </button>
-            </div>
-            <div v-show="showModulesSubmenu" class="sidebar-submenu">
-              <router-link
-                v-for="item in moduleNavItems"
-                :key="`${item.moduleId}-${item.to}`"
-                :to="item.to"
-                class="sidebar-sublink"
-                :class="{
-                  'router-link-active': route.path === item.to || route.path.startsWith(`${item.to}/`)
-                }"
-              >
-                {{ item.label }}
-              </router-link>
-            </div>
-          </div>
-
-          <router-link to="/settings" class="sidebar-link">{{ t("nav.settings") }}</router-link>
-          <router-link to="/setup" class="sidebar-link">{{ t("nav.setup") }}</router-link>
-        </nav>
-
-        <div class="sidebar-footer">
+            {{ themeVersion === "light" ? "☾" : "☀" }}
+          </button>
           <select
-            class="locale-switcher"
+            class="locale-switcher w3-topbar-select"
             :value="locale"
             :aria-label="t('app.localeSwitcher')"
             @change="handleLocaleChange"
@@ -262,18 +139,208 @@ async function handleLogout() {
               {{ localeLabels[code] }}
             </option>
           </select>
-          <div class="sidebar-user">
-            <div class="sidebar-user-email">{{ authState.user.email }}</div>
-            <div class="muted">{{ authState.user.role }}</div>
+          <div class="w3-topbar-user">
+            <span class="w3-topbar-email">{{ authState.user.email }}</span>
+            <span class="w3-topbar-role">{{ authState.user.role }}</span>
           </div>
-          <button type="button" class="btn btn-sm sidebar-logout" @click="handleLogout">
+          <button type="button" class="w3-topbar-logout" @click="handleLogout">
             {{ t("auth.logout") }}
           </button>
         </div>
-      </aside>
+      </header>
+
+      <div v-if="mobileOpen" class="sidebar-backdrop" @click="mobileOpen = false" />
+
+      <div class="w3-body">
+        <aside id="admin-sidebar" :class="['sidebar', { open: mobileOpen }]">
+          <div class="sidebar-mobile-header">
+            <router-link to="/" class="sidebar-brand">{{ t("app.brand") }}</router-link>
+            <button
+              type="button"
+              class="mobile-close-btn"
+              aria-label="Close navigation"
+              @click="mobileOpen = false"
+            >
+              ✕
+            </button>
+          </div>
+
+          <nav class="sidebar-nav" aria-label="Admin navigation">
+            <div class="sidebar-section-title">CMS</div>
+            <router-link to="/" class="sidebar-link" exact-active-class="router-link-active">
+              <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+              <span>{{ t("nav.dashboard") }}</span>
+            </router-link>
+
+            <div
+              class="sidebar-group"
+              @mouseenter="contentsHovered = true"
+              @mouseleave="contentsHovered = false"
+              @focusin="contentsHovered = true"
+              @focusout="contentsHovered = false"
+            >
+              <div class="sidebar-group-header">
+                <router-link
+                  to="/contents"
+                  class="sidebar-link sidebar-group-link"
+                  :class="{ 'router-link-active': isContentsRoute && !activeContentType }"
+                  @click="handleContentsClick"
+                >
+                  <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                  <span>{{ t("nav.contents") }}</span>
+                </router-link>
+                <button
+                  type="button"
+                  class="sidebar-group-toggle"
+                  :aria-expanded="showContentsSubmenu"
+                  aria-label="Toggle contents submenu"
+                  @click="contentsExpanded = !contentsExpanded"
+                >
+                  {{ showContentsSubmenu ? "▾" : "▸" }}
+                </button>
+              </div>
+              <div v-show="showContentsSubmenu" class="sidebar-submenu">
+                <router-link
+                  to="/contents"
+                  class="sidebar-sublink"
+                  :class="{ 'router-link-active': route.path === '/contents' && !activeContentType }"
+                >
+                  All {{ t("nav.contents") }}
+                </router-link>
+                <router-link
+                  v-for="ct in metaState.contentTypes"
+                  :key="ct.name"
+                  :to="{ path: '/contents', query: { type: ct.name } }"
+                  class="sidebar-sublink"
+                  :class="{ 'router-link-active': activeContentType === ct.name }"
+                >
+                  {{ ct.pluralLabel || `${ct.label}s` }}
+                </router-link>
+              </div>
+            </div>
+
+            <div
+              class="sidebar-group"
+              @mouseenter="termsHovered = true"
+              @mouseleave="termsHovered = false"
+              @focusin="termsHovered = true"
+              @focusout="termsHovered = false"
+            >
+              <div class="sidebar-group-header">
+                <router-link
+                  :to="{ path: '/terms', query: { taxonomy: firstTaxonomy } }"
+                  class="sidebar-link sidebar-group-link"
+                  :class="{ 'router-link-active': isTermsRoute }"
+                  @click="handleTermsClick"
+                >
+                  <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>
+                  <span>{{ t("nav.terms") }}</span>
+                </router-link>
+                <button
+                  type="button"
+                  class="sidebar-group-toggle"
+                  :aria-expanded="showTermsSubmenu"
+                  aria-label="Toggle terms submenu"
+                  @click="termsExpanded = !termsExpanded"
+                >
+                  {{ showTermsSubmenu ? "▾" : "▸" }}
+                </button>
+              </div>
+              <div v-show="showTermsSubmenu" class="sidebar-submenu">
+                <router-link
+                  v-for="tax in metaState.taxonomies"
+                  :key="tax.name"
+                  :to="{ path: '/terms', query: { taxonomy: tax.name } }"
+                  class="sidebar-sublink"
+                  :class="{ 'router-link-active': activeTaxonomy === tax.name }"
+                >
+                  {{ tax.pluralLabel || `${tax.label}s` }}
+                </router-link>
+              </div>
+            </div>
+
+            <router-link to="/media" class="sidebar-link">
+              <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
+              <span>{{ t("nav.media") }}</span>
+            </router-link>
+
+            <div class="sidebar-section-title">SYSTEM</div>
+            <router-link v-if="authState.user.role === 'admin'" to="/users" class="sidebar-link">
+              <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span>{{ t("nav.users") }}</span>
+            </router-link>
+
+            <div
+              v-if="moduleNavItems.length > 0"
+              class="sidebar-group"
+              @mouseenter="modulesHovered = true"
+              @mouseleave="modulesHovered = false"
+              @focusin="modulesHovered = true"
+              @focusout="modulesHovered = false"
+            >
+              <div class="sidebar-group-header">
+                <button
+                  type="button"
+                  class="sidebar-link sidebar-group-link sidebar-btn-link"
+                  :class="{ 'router-link-active': isModuleRouteActive }"
+                  :aria-expanded="showModulesSubmenu"
+                  @click="modulesExpanded = !modulesExpanded"
+                >
+                  <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                  <span>{{ t("nav.modules") }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="sidebar-group-toggle"
+                  :aria-expanded="showModulesSubmenu"
+                  aria-label="Toggle modules submenu"
+                  @click="modulesExpanded = !modulesExpanded"
+                >
+                  {{ showModulesSubmenu ? "▾" : "▸" }}
+                </button>
+              </div>
+              <div v-show="showModulesSubmenu" class="sidebar-submenu">
+                <router-link
+                  v-for="item in moduleNavItems"
+                  :key="`${item.moduleId}-${item.to}`"
+                  :to="item.to"
+                  class="sidebar-sublink"
+                  :class="{
+                    'router-link-active': route.path === item.to || route.path.startsWith(`${item.to}/`)
+                  }"
+                >
+                  {{ item.label }}
+                </router-link>
+              </div>
+            </div>
+
+            <router-link to="/settings" class="sidebar-link">
+              <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              <span>{{ t("nav.settings") }}</span>
+            </router-link>
+            <router-link to="/setup" class="sidebar-link">
+              <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              <span>{{ t("nav.setup") }}</span>
+            </router-link>
+          </nav>
+        </aside>
+
+        <div class="w3-workspace">
+          <div class="w3-breadcrumb" aria-label="Breadcrumb">
+            <router-link to="/" class="w3-breadcrumb-root">CMS</router-link>
+            <span class="w3-breadcrumb-sep">/</span>
+            <span class="w3-breadcrumb-current">{{ breadcrumbCurrent }}</span>
+          </div>
+
+          <main class="main-content">
+            <div v-if="!authState.initialized" class="boot-loading">{{ t("app.loading") }}</div>
+            <router-view v-else />
+          </main>
+        </div>
+      </div>
     </template>
 
-    <main :class="authState.user ? 'main-content' : ''">
+    <main v-else>
       <div v-if="!authState.initialized" class="boot-loading">{{ t("app.loading") }}</div>
       <router-view v-else />
     </main>
@@ -288,7 +355,7 @@ async function handleLogout() {
   right: 0;
   height: 3px;
   z-index: 1000;
-  background: linear-gradient(90deg, #2563eb 0%, #60a5fa 50%, #2563eb 100%);
+  background: linear-gradient(90deg, #0d99ff 0%, #58bad7 50%, #0d99ff 100%);
   background-size: 200% 100%;
   animation: nav-progress-slide 1s linear infinite;
 }

@@ -1,0 +1,129 @@
+.sw .toolbar,
+.sw>.tab-content>.tab-pane{
+    @apply p-0;
+}
+.sw .toolbar,
+.sw>.tab-content{
+    @apply bg-transparent text-body-color border-transparent;
+}
+.sw>.nav .nav-link{
+    @apply bg-transparent! text-body-color!;
+}
+.form-wizard {
+    border: 0;
+    background-color: transparent;
+    box-shadow: none;
+}
+.form-wizard .nav-wizard {
+    box-shadow: none !important;
+    margin-bottom: 2rem;
+}
+.form-wizard .nav-wizard li .nav-link {
+    position: relative;
+}
+.form-wizard .nav-wizard li {
+    @apply flex-1;
+}
+.form-wizard .nav-wizard li .nav-link span {
+    border-radius: 3.125rem;
+    width: 3rem;
+    height: 3rem;
+    border: 0.125rem solid var(--color-primary);
+    display: block;
+    line-height: 3rem;
+    color: var(--color-primary);
+    font-size: 1.125rem;
+    margin: auto;
+    background-color: var(--color-card);
+    position: relative;
+    z-index: 5;
+    text-align: center;
+}
+.form-wizard .nav-wizard li .nav-link:after {
+    content: "";
+    bottom: -1px;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    height: 0.1875rem;
+    transform: translateY(-50%);
+    background: #eeeeee !important;
+    z-index: 0;
+    width: 100%;
+    transition: all .35s ease .15s;
+}
+.form-wizard .nav-wizard li .nav-link.done:after ,
+.form-wizard .nav-wizard li .nav-link.active:after {
+    background: var(--color-primary) !important;
+}
+.form-wizard .nav-wizard li .nav-link.done span ,
+.form-wizard .nav-wizard li .nav-link.active span {
+    background: var(--color-primary);
+    background-color: var(--color-primary);
+    color: white;
+}
+.form-wizard .nav-wizard li:last-child .nav-link:after {
+    content: none;
+}
+.form-wizard .toolbar-bottom .btn {
+    background-color: var(--color-primary);
+    border: 0;
+    padding: 0.75rem 1.125rem;
+    border-radius: var(--radius-md);
+}
+.form-wizard.sw {
+    border-radius: 0;
+}
+.form-wizard .emial-setup label.mailclinet .mail-icon {
+    font-size: 3rem;
+    display: inline-block;
+    line-height: 1;
+    margin-top: -1rem;
+}
+.form-wizard .emial-setup label.mailclinet input[type="radio"] {
+    display: none;
+}
+.form-wizard .emial-setup label.mailclinet {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    width: 10rem;
+    height: 10rem;
+    border-radius: 50%;
+    cursor: pointer;
+    background-color: #eef5f9;
+    text-align: center;
+    margin: auto;
+}
+@media only screen and (max-width: 47.9375rem) {
+    .form-wizard .nav-wizard {
+        flex-direction: unset !important;
+    }
+}
+@media only screen and (max-width: 35.9375rem) {
+    .form-wizard .nav-wizard li .nav-link {
+      padding: 0;
+    }
+    .form-wizard .emial-setup label.mailclinet {
+        width: 7rem;
+        height: 7rem;
+    }
+    .form-wizard .emial-setup label.mailclinet .mail-icon {
+        font-size: 2rem;
+    }
+    .form-wizard .toolbar-bottom .btn {
+        padding: 0.75rem 1.125rem;
+        font-size: 12px;
+    }
+    .form-wizard .nav-wizard li .nav-link span {
+        line-height: 2.7rem;
+        font-size: 16px;
+    }
+}
+.form-wizard .tab-content {
+    display: block;
+}
+.sw>.nav .nav-link.completed {
+    z-index: 4 !important;
+}

@@ -395,6 +395,12 @@ onMounted(async () => {
     loading.value = false;
   }
 });
+
+const publishOpen = ref(true);
+const coverOpen = ref(true);
+const termsOpen = ref(true);
+const mediaOpen = ref(true);
+const translationsOpen = ref(true);
 </script>
 
 <template>
@@ -411,238 +417,293 @@ onMounted(async () => {
     </div>
 
     <div v-if="loading" class="muted">Loading...</div>
-    <form v-else class="card" @submit.prevent="save">
-      <div class="form-row">
-        <div class="form-group">
-          <label for="c-title">Title</label>
-          <input id="c-title" v-model="title" type="text" required :disabled="readOnly" />
-        </div>
-        <div class="form-group">
-          <label for="c-slug">Slug (optional)</label>
-          <input id="c-slug" v-model="slug" type="text" :disabled="readOnly" placeholder="auto-generated" />
-        </div>
-      </div>
+    <form v-else class="w3-editor-grid" @submit.prevent="save">
+      <!-- Left 8/12: Main Content, Media, Translations & Module Panels -->
+      <div class="w3-editor-main">
+        <div class="card w3-section-card">
+          <div class="w3-card-header">
+            <span class="w3-card-title">Content</span>
+          </div>
+          <div class="w3-card-body">
+            <div class="form-row">
+              <div class="form-group">
+                <label for="c-title">Title</label>
+                <input id="c-title" v-model="title" type="text" required :disabled="readOnly" />
+              </div>
+              <div class="form-group">
+                <label for="c-slug">Slug (optional)</label>
+                <input id="c-slug" v-model="slug" type="text" :disabled="readOnly" placeholder="auto-generated" />
+              </div>
+            </div>
 
-      <div class="form-row">
-        <div class="form-group">
-          <label for="c-type">Type</label>
-          <select id="c-type" v-model="type" :disabled="readOnly">
-            <option v-for="ct in metaState.contentTypes" :key="ct.name" :value="ct.name">
-              {{ ct.label }}
-            </option>
-          </select>
-        </div>
-        <div class="form-group">
-          <label for="c-status">Status</label>
-          <select id="c-status" v-model="status" :disabled="readOnly">
-            <option v-for="st in metaState.contentStatuses" :key="st.name" :value="st.name">
-              {{ st.label }}
-            </option>
-          </select>
-        </div>
-      </div>
+            <div class="form-group">
+              <label for="c-excerpt">Excerpt</label>
+              <input id="c-excerpt" v-model="excerpt" type="text" :disabled="readOnly" />
+            </div>
 
-      <div class="form-row">
-        <div class="form-group">
-          <label for="c-published-at">Publish Date (optional)</label>
-          <div style="display: flex; gap: 0.5rem; align-items: center;">
-            <input
-              id="c-published-at"
-              v-model="publishedAtInput"
-              type="datetime-local"
-              :disabled="readOnly"
-            />
-            <button
-              v-if="!readOnly && publishedAtInput"
-              type="button"
-              class="btn btn-sm"
-              @click="publishedAtInput = ''"
-            >
-              Clear
+            <div class="form-group" style="margin-bottom: 0;">
+              <label>Body</label>
+              <RichTextEditor
+                v-model="bodyHtml"
+                mode="full"
+                :disabled="readOnly"
+              />
+            </div>
+          </div>
+        </div>
+
+        <div class="card w3-section-card">
+          <div class="w3-card-header" @click="mediaOpen = !mediaOpen">
+            <span class="w3-card-title">Linked Media</span>
+            <button type="button" class="w3-collapse-btn" :aria-expanded="mediaOpen" aria-label="Toggle linked media">
+              {{ mediaOpen ? "▴" : "▾" }}
             </button>
           </div>
+          <div v-show="mediaOpen" class="w3-card-body">
+            <div v-if="!readOnly" class="toolbar">
+              <div style="flex: 1; min-width: 220px;">
+                <AsyncEntityPicker
+                  v-model="newMediaId"
+                  :fetch-items="fetchMedia"
+                  :hydrate-item="hydrateMedia"
+                  placeholder="Search media to link..."
+                  aria-label="Linked Media"
+                  @select="onSelectNewMedia"
+                />
+              </div>
+              <input v-model="newMediaRole" type="text" placeholder="role (e.g. inline)" style="max-width: 160px;" />
+              <input v-model.number="newMediaPosition" type="number" min="0" style="max-width: 100px;" />
+              <button type="button" class="btn w3-btn-info" :disabled="!newMediaId" @click="addMediaLink">Add Media</button>
+            </div>
+
+            <div v-if="linkedMedia.length === 0" class="muted">No linked media.</div>
+            <div v-else class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Media</th>
+                    <th>Role</th>
+                    <th>Position</th>
+                    <th v-if="!readOnly">Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="(link, idx) in linkedMedia" :key="`${link.mediaId}-${link.role}-${idx}`">
+                    <td>{{ mediaLabel(link) }}</td>
+                    <td>{{ link.role }}</td>
+                    <td>{{ link.position }}</td>
+                    <td v-if="!readOnly">
+                      <button type="button" class="btn btn-sm btn-danger" @click="removeMediaLink(idx)">
+                        Remove
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
         </div>
-        <div class="form-group">
-          <label for="c-author">Author</label>
-          <AsyncEntityPicker
-            v-if="isAdmin"
-            v-model="selectedAuthorId"
-            input-id="c-author"
-            :fetch-items="fetchUsers"
-            :hydrate-item="hydrateUser"
-            :disabled="readOnly"
-            placeholder="Search author..."
-            aria-label="Author"
-          />
-          <input
-            v-else
-            id="c-author"
-            type="text"
-            :value="authorId || (isNew ? authState.user?.name || authState.user?.email || 'Current user' : 'Unassigned')"
-            disabled
-          />
-        </div>
-      </div>
 
-      <div class="form-group">
-        <label for="c-excerpt">Excerpt</label>
-        <input id="c-excerpt" v-model="excerpt" type="text" :disabled="readOnly" />
-      </div>
-
-      <div class="form-group">
-        <label>Body</label>
-        <RichTextEditor
-          v-model="bodyHtml"
-          mode="full"
-          :disabled="readOnly"
-        />
-      </div>
-
-      <div class="form-group">
-        <label for="c-cover">Cover Media</label>
-        <AsyncEntityPicker
-          v-model="coverMediaId"
-          input-id="c-cover"
-          :fetch-items="fetchMedia"
-          :hydrate-item="hydrateMedia"
-          :disabled="readOnly"
-          placeholder="Search cover media..."
-          aria-label="Cover Media"
-        />
-      </div>
-
-      <div class="form-group">
-        <label for="c-terms">Linked Terms</label>
-        <AsyncEntityPicker
-          v-if="!readOnly"
-          v-model:model-values="pickedTermIds"
-          input-id="c-terms"
-          multiple
-          :fetch-items="fetchTerms"
-          :hydrate-item="hydrateTerm"
-          :initial-items="initialTermItems"
-          placeholder="Search terms to link..."
-          aria-label="Linked Terms"
-          @select="onSelectTerm"
-          @remove="removeLinkedTerm"
-        />
-        <div v-if="linkedTerms.length === 0" class="muted" style="margin-top: 0.4rem;">
-          No terms linked.
-        </div>
-        <div v-else class="table-wrap" style="margin-top: 0.5rem;">
-          <table>
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Taxonomy</th>
-                <th>Primary</th>
-                <th v-if="!readOnly">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="term in linkedTerms" :key="term.termId">
-                <td>{{ term.name || term.termId }}</td>
-                <td class="muted">{{ term.taxonomy || "-" }}</td>
-                <td>
-                  <input
-                    type="checkbox"
-                    style="width: auto;"
-                    :checked="term.isPrimary"
-                    :disabled="readOnly"
-                    @change="togglePrimaryTerm(term.termId)"
-                  />
-                </td>
-                <td v-if="!readOnly">
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-danger"
-                    @click="removeLinkedTerm(term.termId)"
-                  >
-                    Remove
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="form-group">
-        <label>Linked Media</label>
-        <div v-if="!readOnly" class="toolbar">
-          <div style="flex: 1; min-width: 220px;">
-            <AsyncEntityPicker
-              v-model="newMediaId"
-              :fetch-items="fetchMedia"
-              :hydrate-item="hydrateMedia"
-              placeholder="Search media to link..."
-              aria-label="Linked Media"
-              @select="onSelectNewMedia"
+        <div class="card w3-section-card">
+          <div class="w3-card-header" @click="translationsOpen = !translationsOpen">
+            <span class="w3-card-title">Translations</span>
+            <button type="button" class="w3-collapse-btn" :aria-expanded="translationsOpen" aria-label="Toggle translations">
+              {{ translationsOpen ? "▴" : "▾" }}
+            </button>
+          </div>
+          <div v-show="translationsOpen" class="w3-card-body">
+            <MultiLangContentPanel
+              :content-id="contentId"
+              :type="type"
+              :title="title"
+              :slug="slug"
+              :read-only="readOnly"
             />
           </div>
-          <input v-model="newMediaRole" type="text" placeholder="role (e.g. inline)" style="max-width: 160px;" />
-          <input v-model.number="newMediaPosition" type="number" min="0" style="max-width: 100px;" />
-          <button type="button" class="btn" :disabled="!newMediaId" @click="addMediaLink">Add Media</button>
         </div>
 
-        <div v-if="linkedMedia.length === 0" class="muted">No linked media.</div>
-        <div v-else class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Media</th>
-                <th>Role</th>
-                <th>Position</th>
-                <th v-if="!readOnly">Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(link, idx) in linkedMedia" :key="`${link.mediaId}-${link.role}-${idx}`">
-                <td>{{ mediaLabel(link) }}</td>
-                <td>{{ link.role }}</td>
-                <td>{{ link.position }}</td>
-                <td v-if="!readOnly">
-                  <button type="button" class="btn btn-sm btn-danger" @click="removeMediaLink(idx)">
-                    Remove
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+        <div
+          v-for="panel in contentEditorPanels"
+          :key="`${panel.moduleId}-${panel.id}`"
+          class="card w3-section-card"
+        >
+          <div class="w3-card-header">
+            <span class="w3-card-title">{{ panel.title }}</span>
+          </div>
+          <div class="w3-card-body">
+            <component
+              :is="panel.component"
+              :content-id="contentId"
+              :type="type"
+              :title="title"
+              :slug="slug"
+              :read-only="readOnly"
+            />
+          </div>
         </div>
       </div>
 
-      <div class="form-group">
-        <label>Translations</label>
-        <MultiLangContentPanel
-          :content-id="contentId"
-          :type="type"
-          :title="title"
-          :slug="slug"
-          :read-only="readOnly"
-        />
-      </div>
+      <!-- Right 4/12: Publish, Cover Media, Linked Terms -->
+      <div class="w3-editor-side">
+        <div class="card w3-section-card">
+          <div class="w3-card-header" @click="publishOpen = !publishOpen">
+            <span class="w3-card-title">Publish</span>
+            <button type="button" class="w3-collapse-btn" :aria-expanded="publishOpen" aria-label="Toggle publish">
+              {{ publishOpen ? "▴" : "▾" }}
+            </button>
+          </div>
+          <div v-show="publishOpen" class="w3-card-body">
+            <div class="form-group">
+              <label for="c-type">Type</label>
+              <select id="c-type" v-model="type" :disabled="readOnly">
+                <option v-for="ct in metaState.contentTypes" :key="ct.name" :value="ct.name">
+                  {{ ct.label }}
+                </option>
+              </select>
+            </div>
 
-      <div
-        v-for="panel in contentEditorPanels"
-        :key="`${panel.moduleId}-${panel.id}`"
-        class="form-group"
-      >
-        <label>{{ panel.title }}</label>
-        <component
-          :is="panel.component"
-          :content-id="contentId"
-          :type="type"
-          :title="title"
-          :slug="slug"
-          :read-only="readOnly"
-        />
-      </div>
+            <div class="form-group">
+              <label for="c-status">Status</label>
+              <select id="c-status" v-model="status" :disabled="readOnly">
+                <option v-for="st in metaState.contentStatuses" :key="st.name" :value="st.name">
+                  {{ st.label }}
+                </option>
+              </select>
+            </div>
 
-      <div v-if="!readOnly" class="actions">
-        <button type="submit" class="btn btn-primary" :disabled="saving">
-          {{ saving ? "Saving..." : isNew ? "Create Content" : "Save Changes" }}
-        </button>
+            <div class="form-group">
+              <label for="c-published-at">Publish Date (optional)</label>
+              <div style="display: flex; gap: 0.5rem; align-items: center;">
+                <input
+                  id="c-published-at"
+                  v-model="publishedAtInput"
+                  type="datetime-local"
+                  :disabled="readOnly"
+                />
+                <button
+                  v-if="!readOnly && publishedAtInput"
+                  type="button"
+                  class="btn btn-sm"
+                  @click="publishedAtInput = ''"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="c-author">Author</label>
+              <AsyncEntityPicker
+                v-if="isAdmin"
+                v-model="selectedAuthorId"
+                input-id="c-author"
+                :fetch-items="fetchUsers"
+                :hydrate-item="hydrateUser"
+                :disabled="readOnly"
+                placeholder="Search author..."
+                aria-label="Author"
+              />
+              <input
+                v-else
+                id="c-author"
+                type="text"
+                :value="authorId || (isNew ? authState.user?.name || authState.user?.email || 'Current user' : 'Unassigned')"
+                disabled
+              />
+            </div>
+
+            <div v-if="!readOnly" class="actions" style="margin-top: 1rem;">
+              <button type="submit" class="btn btn-primary" style="width: 100%;" :disabled="saving">
+                {{ saving ? "Saving..." : isNew ? "Create Content" : "Save Changes" }}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card w3-section-card">
+          <div class="w3-card-header" @click="coverOpen = !coverOpen">
+            <span class="w3-card-title">Featured Image</span>
+            <button type="button" class="w3-collapse-btn" :aria-expanded="coverOpen" aria-label="Toggle featured image">
+              {{ coverOpen ? "▴" : "▾" }}
+            </button>
+          </div>
+          <div v-show="coverOpen" class="w3-card-body">
+            <AsyncEntityPicker
+              v-model="coverMediaId"
+              input-id="c-cover"
+              :fetch-items="fetchMedia"
+              :hydrate-item="hydrateMedia"
+              :disabled="readOnly"
+              placeholder="Search cover media..."
+              aria-label="Cover Media"
+            />
+          </div>
+        </div>
+
+        <div class="card w3-section-card">
+          <div class="w3-card-header" @click="termsOpen = !termsOpen">
+            <span class="w3-card-title">Categories &amp; Tags</span>
+            <button type="button" class="w3-collapse-btn" :aria-expanded="termsOpen" aria-label="Toggle terms">
+              {{ termsOpen ? "▴" : "▾" }}
+            </button>
+          </div>
+          <div v-show="termsOpen" class="w3-card-body">
+            <AsyncEntityPicker
+              v-if="!readOnly"
+              v-model:model-values="pickedTermIds"
+              input-id="c-terms"
+              multiple
+              :fetch-items="fetchTerms"
+              :hydrate-item="hydrateTerm"
+              :initial-items="initialTermItems"
+              placeholder="Search terms to link..."
+              aria-label="Linked Terms"
+              @select="onSelectTerm"
+              @remove="removeLinkedTerm"
+            />
+            <div v-if="linkedTerms.length === 0" class="muted" style="margin-top: 0.5rem;">
+              No terms linked.
+            </div>
+            <div v-else class="table-wrap" style="margin-top: 0.65rem;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Name</th>
+                    <th>Primary</th>
+                    <th v-if="!readOnly"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="term in linkedTerms" :key="term.termId">
+                    <td>
+                      <div>{{ term.name || term.termId }}</div>
+                      <div class="muted">{{ term.taxonomy || "-" }}</div>
+                    </td>
+                    <td>
+                      <input
+                        type="checkbox"
+                        style="width: auto;"
+                        :checked="term.isPrimary"
+                        :disabled="readOnly"
+                        @change="togglePrimaryTerm(term.termId)"
+                      />
+                    </td>
+                    <td v-if="!readOnly" style="text-align: right;">
+                      <button
+                        type="button"
+                        class="w3-action-btn w3-action-delete"
+                        title="Remove"
+                        @click="removeLinkedTerm(term.termId)"
+                      >
+                        ✕
+                      </button>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
     </form>
   </div>

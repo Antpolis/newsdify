@@ -1,0 +1,40 @@
+@layer utilities {
+
+    [data-theme-version="dark"] h1,
+    [data-theme-version="dark"] .h1,
+    [data-theme-version="dark"] h2,
+    [data-theme-version="dark"] .h2,
+    [data-theme-version="dark"] h3,
+    [data-theme-version="dark"] .h3,
+    [data-theme-version="dark"] h4,
+    [data-theme-version="dark"] .h4,
+    [data-theme-version="dark"] h5,
+    [data-theme-version="dark"] .h5,
+    [data-theme-version="dark"] h6,
+    [data-theme-version="dark"] .h6 {
+        color: #fff !important;
+    }
+
+    [data-theme-version=dark] .ct-label {
+        color: #fff !important;
+    }
+    [data-theme-version=dark] .apexcharts-gridlines-vertical line {
+        stroke: rgba(255, 255, 255, 0.1);
+    }
+
+    [data-theme-version="dark"] {
+        --color-card: #242424;
+        --badge-secondary: #2c2c2c80;
+        --color-bordercolor: #444444;
+        --body-bg: #1e1e1e;
+        --color-input: #1e1e1e;
+        --color-light: #1e1e1e;
+        --headerbg: #2C2C2C;
+        --nav-headbg: #2C2C2C;
+        --border-color: #444444;
+        --tw-body-bg: #242424;
+        --sidebar-bg: #242424;
+        color: #828690;
+        background: #1E1E1E;
+    }
+}

@@ -360,6 +360,9 @@ watch(
 );
 
 onMounted(loadData);
+
+const formOpen = ref(true);
+const listOpen = ref(true);
 </script>
 
 <template>
@@ -386,155 +389,181 @@ onMounted(loadData);
       Read-only view: only editors and admins can create, update, or delete terms.
     </div>
 
-    <section v-if="canMutate" class="card">
-      <h2 style="margin-top: 0; font-size: 1.1rem;">
-        {{ editingId ? "Edit Term" : `New ${activeTaxonomyMeta?.label || activeTaxonomy}` }}
-      </h2>
-      <form @submit.prevent="saveTerm">
-        <div class="form-row">
-          <div class="form-group">
-            <label for="t-name">Name</label>
-            <input id="t-name" v-model="name" type="text" required />
-          </div>
-          <div class="form-group">
-            <label for="t-slug">Slug (optional)</label>
-            <input id="t-slug" v-model="slug" type="text" placeholder="auto-generated" />
-          </div>
+    <div :class="canMutate ? 'w3-split-grid' : ''">
+      <section v-if="canMutate" class="card w3-section-card w3-split-left">
+        <div class="w3-card-header" @click="formOpen = !formOpen">
+          <span class="w3-card-title">
+            {{ editingId ? "Edit Term" : `Add ${activeTaxonomyMeta?.label || activeTaxonomy}` }}
+          </span>
+          <button type="button" class="w3-collapse-btn" :aria-expanded="formOpen" aria-label="Toggle form">
+            {{ formOpen ? "▴" : "▾" }}
+          </button>
         </div>
 
-        <div class="form-row">
-          <div class="form-group">
-            <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
-              <input
-                id="t-has-parent"
-                v-model="hasParent"
-                type="checkbox"
-                @change="if (!hasParent) parentId = '';"
-              />
-              <span>Hierarchical (has parent term)</span>
-            </label>
-            <div v-if="hasParent" style="margin-top: 0.5rem;">
+        <div v-show="formOpen" class="w3-card-body">
+          <form @submit.prevent="saveTerm">
+            <div class="form-group">
+              <label for="t-name">Name</label>
+              <input id="t-name" v-model="name" type="text" required />
+            </div>
+            <div class="form-group">
+              <label for="t-slug">Slug (optional)</label>
+              <input id="t-slug" v-model="slug" type="text" placeholder="auto-generated" />
+            </div>
+
+            <div class="form-group">
+              <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer;">
+                <input
+                  id="t-has-parent"
+                  v-model="hasParent"
+                  type="checkbox"
+                  @change="if (!hasParent) parentId = '';"
+                />
+                <span>Hierarchical (has parent term)</span>
+              </label>
+              <div v-if="hasParent" style="margin-top: 0.5rem;">
+                <AsyncEntityPicker
+                  v-model="parentId"
+                  input-id="t-parent"
+                  :fetch-items="fetchParentTerms"
+                  :hydrate-item="hydrateParentTerm"
+                  :exclude-ids="excludedParentIds"
+                  placeholder="Search parent term..."
+                  aria-label="Parent Term"
+                />
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label for="t-cover">Cover Media</label>
               <AsyncEntityPicker
-                v-model="parentId"
-                input-id="t-parent"
-                :fetch-items="fetchParentTerms"
-                :hydrate-item="hydrateParentTerm"
-                :exclude-ids="excludedParentIds"
-                placeholder="Search parent term..."
-                aria-label="Parent Term"
+                v-model="coverMediaId"
+                input-id="t-cover"
+                :fetch-items="fetchCoverMedia"
+                :hydrate-item="hydrateCoverMedia"
+                placeholder="Search cover media..."
+                aria-label="Cover Media"
               />
             </div>
-          </div>
-          <div class="form-group">
-            <label for="t-cover">Cover Media</label>
-            <AsyncEntityPicker
-              v-model="coverMediaId"
-              input-id="t-cover"
-              :fetch-items="fetchCoverMedia"
-              :hydrate-item="hydrateCoverMedia"
-              placeholder="Search cover media..."
-              aria-label="Cover Media"
-            />
-          </div>
-        </div>
 
-        <div class="form-group">
-          <label for="t-desc">Description</label>
-          <input id="t-desc" v-model="description" type="text" />
-        </div>
+            <div class="form-group">
+              <label for="t-desc">Description</label>
+              <input id="t-desc" v-model="description" type="text" />
+            </div>
 
-        <div class="form-group">
-          <label>Translations</label>
-          <MultiLangTermPanel
-            :term-id="editingId"
-            :taxonomy="activeTaxonomy"
-            :name="name"
-            :slug="slug"
-            :read-only="!canMutate"
-          />
-        </div>
+            <div class="form-group">
+              <label>Translations</label>
+              <MultiLangTermPanel
+                :term-id="editingId"
+                :taxonomy="activeTaxonomy"
+                :name="name"
+                :slug="slug"
+                :read-only="!canMutate"
+              />
+            </div>
 
-        <div
-          v-for="panel in termEditorPanels"
-          :key="`${panel.moduleId}-${panel.id}`"
-          class="form-group"
-        >
-          <label>{{ panel.title }}</label>
-          <component
-            :is="panel.component"
-            :term-id="editingId"
-            :taxonomy="activeTaxonomy"
-            :name="name"
-            :slug="slug"
-            :read-only="!canMutate"
-          />
-        </div>
+            <div
+              v-for="panel in termEditorPanels"
+              :key="`${panel.moduleId}-${panel.id}`"
+              class="form-group"
+            >
+              <label>{{ panel.title }}</label>
+              <component
+                :is="panel.component"
+                :term-id="editingId"
+                :taxonomy="activeTaxonomy"
+                :name="name"
+                :slug="slug"
+                :read-only="!canMutate"
+              />
+            </div>
 
-        <div class="actions">
-          <button type="submit" class="btn btn-primary">
-            {{ editingId ? "Update Term" : "Create Term" }}
+            <div class="actions">
+              <button type="submit" class="btn btn-primary">
+                {{ editingId ? "Update Term" : "Save" }}
+              </button>
+              <button v-if="editingId" type="button" class="btn" @click="resetForm">Cancel</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="card w3-section-card w3-split-right">
+        <div class="w3-card-header" @click="listOpen = !listOpen">
+          <span class="w3-card-title">
+            {{ activeTaxonomyMeta?.pluralLabel || `${activeTaxonomy} List` }}
+          </span>
+          <button type="button" class="w3-collapse-btn" :aria-expanded="listOpen" aria-label="Toggle list">
+            {{ listOpen ? "▴" : "▾" }}
           </button>
-          <button v-if="editingId" type="button" class="btn" @click="resetForm">Cancel</button>
         </div>
-      </form>
-    </section>
 
-    <section class="card">
-      <form class="toolbar" @submit.prevent="syncRouteAndLoad(true)">
-        <input v-model="query" type="search" placeholder="Search terms..." aria-label="Search terms" />
-        <button type="submit" class="btn">Search</button>
-      </form>
+        <div v-show="listOpen" class="w3-card-body">
+          <form class="toolbar" @submit.prevent="syncRouteAndLoad(true)">
+            <input v-model="query" type="search" placeholder="Search terms..." aria-label="Search terms" />
+            <button type="submit" class="btn w3-btn-info">Search</button>
+          </form>
 
-      <div v-if="loading" class="muted">Loading terms...</div>
-      <div v-else-if="terms.length === 0" class="muted">No terms found.</div>
-      <div v-else class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Name</th>
-              <th>Parent</th>
-              <th>Slug</th>
-              <th>Description</th>
-              <th>Updated</th>
-              <th v-if="canMutate">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="row in hierarchicalTerms" :key="row.term.id">
-              <td :style="{ paddingLeft: `${0.75 + row.depth * 1.25}rem` }">
-                <span v-if="row.depth > 0" class="muted">{{ "— ".repeat(row.depth) }}</span>
-                {{ row.term.name }}
-              </td>
-              <td class="muted">{{ row.parentName || "-" }}</td>
-              <td class="muted">{{ row.term.slug }}</td>
-              <td class="muted">{{ row.term.description || "-" }}</td>
-              <td class="muted">{{ formatDate(row.term.updatedAt) }}</td>
-              <td v-if="canMutate">
-                <div class="actions">
-                  <button type="button" class="btn btn-sm" @click="editTerm(row.term)">Edit</button>
-                  <button
-                    type="button"
-                    class="btn btn-sm btn-danger"
-                    @click="deleteTerm(row.term)"
-                  >
-                    Delete
-                  </button>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+          <div v-if="loading" class="muted">Loading terms...</div>
+          <div v-else-if="terms.length === 0" class="muted">No terms found.</div>
+          <div v-else class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Name</th>
+                  <th>Parent</th>
+                  <th>Slug</th>
+                  <th>Updated</th>
+                  <th v-if="canMutate" style="text-align: right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in hierarchicalTerms" :key="row.term.id">
+                  <td :style="{ paddingLeft: `${0.75 + row.depth * 1.25}rem` }">
+                    <span v-if="row.depth > 0" class="muted">{{ "— ".repeat(row.depth) }}</span>
+                    {{ row.term.name }}
+                  </td>
+                  <td class="muted">{{ row.parentName || "-" }}</td>
+                  <td class="muted">{{ row.term.slug }}</td>
+                  <td class="muted">{{ formatDate(row.term.updatedAt) }}</td>
+                  <td v-if="canMutate" style="text-align: right;">
+                    <div class="actions" style="justify-content: flex-end;">
+                      <button
+                        type="button"
+                        class="w3-action-btn w3-action-edit"
+                        title="Edit"
+                        :aria-label="`Edit ${row.term.name}`"
+                        @click="editTerm(row.term)"
+                      >
+                        ✎
+                      </button>
+                      <button
+                        type="button"
+                        class="w3-action-btn w3-action-delete"
+                        title="Delete"
+                        :aria-label="`Delete ${row.term.name}`"
+                        @click="deleteTerm(row.term)"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
 
-      <PaginationBar
-        :page="pagination.page"
-        :per-page="pagination.perPage"
-        :total="pagination.total"
-        :total-pages="pagination.totalPages"
-        :loading="loading"
-        @update:page="onPageChange"
-        @update:per-page="onPerPageChange"
-      />
-    </section>
+          <PaginationBar
+            :page="pagination.page"
+            :per-page="pagination.perPage"
+            :total="pagination.total"
+            :total-pages="pagination.totalPages"
+            :loading="loading"
+            @update:page="onPageChange"
+            @update:per-page="onPerPageChange"
+          />
+        </div>
+      </section>
+    </div>
   </div>
 </template>

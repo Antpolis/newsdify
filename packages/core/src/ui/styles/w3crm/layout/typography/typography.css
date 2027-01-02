@@ -1,0 +1,26 @@
+@layer utilities {
+    [data-typography="poppins"] {
+        --dz-font-family: 'poppins', sans-serif;
+        font-display: swap;
+    }
+
+    [data-typography="cairo"] {
+        --dz-font-family: 'Cairo', sans-serif;
+        font-display: swap;
+    }
+
+    [data-typography="helvetica"] {
+        --dz-font-family: 'HelveticaNeue';
+        font-display: swap;
+    }
+
+    [data-typography="opensans"] {
+        --dz-font-family: 'Open Sans', sans-serif;
+        font-display: swap;
+    }
+
+    [data-typography="roboto"] {
+        --dz-font-family: 'Roboto', sans-serif;
+        font-display: swap;
+    }
+}

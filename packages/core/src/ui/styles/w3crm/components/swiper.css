@@ -1,0 +1,35 @@
+@layer utilities {
+
+    .swiper-button-next,
+    .swiper-button-prev {
+        color: white;
+    }
+
+    .swiper-button-next:after,
+    .swiper-button-prev:after {
+        font-size: 25px;
+    }
+
+    .swiper-button-next,
+    .swiper-button-prev {
+        width: calc(var(--swiper-navigation-size)/ 10 * 40);
+    }
+
+    .swiper-pagination-bullet {
+        width: 30px;
+        height: 3px;
+        border-radius: 0;
+    }
+
+    .swiper-pagination-bullet-active {
+        background-color: white;
+    }
+
+    @media screen and (max-width: 567px) {
+
+        .swiper-button-next,
+        .swiper-button-prev {
+            width: calc(var(--swiper-navigation-size)/ 10 * 10);
+        }
+    }
+}

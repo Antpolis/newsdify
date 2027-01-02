@@ -1,0 +1,23 @@
+@layer utilities {
+    .people-list {
+        height: calc(100vh - 260px);
+        margin-bottom: 25px;
+    }
+
+    .chat-box-area.style-2 {
+        padding: 1.25rem;
+        height: calc(100vh - 260px);
+        margin-top: 20px;
+    }
+
+    @media only screen and (max-width: 35.9375rem) {
+        .chat-left-area.active {
+            left: 0 !important;
+            background-color: var(--color-card);
+        }
+
+        .chat-meadia {
+            width: 100% !important;
+        }
+    }
+}

@@ -1,0 +1,144 @@
+@layer utilities {
+
+    .table th,
+    .table td {
+        @apply whitespace-nowrap;
+    }
+
+    .table.dataTable.hover>tbody>tr.selected:hover>*,
+    .table.dataTable.display>tbody>tr.selected:hover>*,
+    .table.dataTable>tbody>tr.selected>* {
+        @apply shadow-none! text-body-color;
+    }
+
+    table.dataTable thead th {
+        @apply bg-size-[12px];
+    }
+    .dt-paging-button.first ,
+    .dt-paging-button.last {
+        @apply hidden!;
+    }
+    .dt-paging-button {
+        @apply p-0! size-6! min-w-6! inline-flex! items-center justify-center font-medium rounded-md! ms-0.75 text-2xs text-primary!;
+    }
+
+    .order-table .dt-paginate {
+        @apply mb-0!;
+    }
+    .order-table .dt-info{
+        @apply hidden;
+    }
+    .order-table .dt-wrapper .dt-paginate span .paginate_button.current{
+        @apply bg-transparent! text-primary!;
+    }
+    .order-table .dt-wrapper .dt-paginate span .paginate_button{
+        @apply text-body-color! text-sm! size-auto! min-w-auto! mx-1.25!;
+    }
+
+    .active-projects .dt-info {
+        @apply text-body-color! text-2xs px-5 pt-4 float-left mb-2.5;
+    }
+    .dt-layout-cell.dt-layout-start {
+        @apply float-left pt-2.5 text-sm;
+    }
+    .dt-layout-cell.dt-layout-end {
+        @apply float-right;
+    }
+    .dt-paging nav {
+        @apply text-sm flex items-center float-right text-right p-2.5!;
+    }
+    div.dt-container .dt-paging .dt-paging-button.current{
+        @apply bg-primary! text-white! border-primary! bg-none!;
+
+    }
+    div.dt-container .dt-paging .dt-paging-button:hover{
+        @apply bg-primary! text-white! border-primary! bg-none!;
+    }
+    div.dt-container.dt-empty-footer tbody>tr:last-child>*{
+        @apply border-bordercolor!;
+    }
+    table.dataTable thead>tr>th.dt-orderable-asc .dt-column-order:before{
+        @apply hidden!;
+    }
+    table.dataTable thead>tr>th.dt-orderable-asc .dt-column-order:after{
+        @apply content-['\f0dc'] font-['Font_Awesome_6_Free'] font-black bg-none ml-2.5 text-[calc(100%-4px)] opacity-50;
+    }
+    table.dataTable thead>tr>th.dt-orderable-asc:hover, table.dataTable thead>tr>th.dt-orderable-desc:hover, table.dataTable thead>tr>td.dt-orderable-asc:hover, table.dataTable thead>tr>td.dt-orderable-desc:hover{
+        @apply outline-0;
+    }
+    div.dt-container .dt-length label {
+        @apply ms-2;
+    }
+    table.dataTable th.dt-type-numeric, table.dataTable th.dt-type-date, table.dataTable td.dt-type-numeric, table.dataTable td.dt-type-date {
+        @apply text-left;
+    }
+    table.dataTable th.dt-type-numeric div.dt-column-header, table.dataTable th.dt-type-numeric div.dt-column-footer, table.dataTable th.dt-type-date div.dt-column-header, table.dataTable th.dt-type-date div.dt-column-footer, table.dataTable td.dt-type-numeric div.dt-column-header, table.dataTable td.dt-type-numeric div.dt-column-footer, table.dataTable td.dt-type-date div.dt-column-header, table.dataTable td.dt-type-date div.dt-column-footer {
+        @apply flex-row;
+    }
+    .dt-container .dt-layout-row:first-child {
+        @apply flex justify-between items-center flex-wrap gap-2.5;
+    }
+    .dt-input {
+        @apply relative h-10 border border-bordercolor rounded-xl py-2.5 px-5 duration-500 focus:border-primary ms-2;
+    }
+}
+
+table.dataTable thead td, table.dataTable thead th, table.dataTable.no-footer {
+    border-bottom: 0 !important;
+}
+div.dt-container.dt-empty-footer tbody>tr:last-child>* {
+    border-bottom: 0px;
+}
+table.dataTable thead>tr>th.dt-orderable-asc .dt-column-order, table.dataTable thead>tr>th.dt-orderable-desc .dt-column-order, table.dataTable thead>tr>th.dt-ordering-asc .dt-column-order, table.dataTable thead>tr>th.dt-ordering-desc .dt-column-order, table.dataTable thead>tr>td.dt-orderable-asc .dt-column-order, table.dataTable thead>tr>td.dt-orderable-desc .dt-column-order, table.dataTable thead>tr>td.dt-ordering-asc .dt-column-order, table.dataTable thead>tr>td.dt-ordering-desc .dt-column-order{
+    @apply hidden!;
+}
+table.dataTable thead .sorting .dt-column-header:after,
+table.dataTable thead .dt-orderable-desc .dt-column-header:after,
+table.dataTable thead .dt-orderable-asc .dt-column-header:after {
+    content: "\f0dc";
+    font-family: "Font Awesome 6 Free";
+    font-weight: 900;
+    background-image: none;
+    margin-left: 6px;
+    font-size: calc(100% - 4px);
+    opacity: 0.5;
+}
+table.dataTable thead .dt-ordering-asc .dt-column-header:after {
+content: "\f0de";
+opacity: 1;
+}
+table.dataTable thead>tr>th.dt-orderable-asc:hover, table.dataTable thead>tr>th.dt-orderable-desc:hover, table.dataTable thead>tr>td.dt-orderable-asc:hover, table.dataTable thead>tr>td.dt-orderable-desc:hover {
+    @apply outline-0!;
+}
+table.dataTable thead .dt-column-header {
+    @apply flex-row! justify-start!;
+}
+table.dataTable thead .style-1.sorting .dt-column-header:after,
+    table.dataTable thead .style-1.dt-orderable-desc .dt-column-header:after,
+    table.dataTable thead .style-1.dt-orderable-asc .dt-column-header:after {
+    @apply hidden!;
+}
+table.dataTable th.dt-type-numeric, table.dataTable th.dt-type-date, table.dataTable td.dt-type-numeric, table.dataTable td.dt-type-date {
+    @apply text-left!;
+}
+table.dataTable thead>tr>th div.dt-column-header .dt-column-title, table.dataTable thead>tr>th div.dt-column-footer .dt-column-title, table.dataTable thead>tr>td div.dt-column-header .dt-column-title, table.dataTable thead>tr>td div.dt-column-footer .dt-column-title, table.dataTable tfoot>tr>th div.dt-column-header .dt-column-title, table.dataTable tfoot>tr>th div.dt-column-footer .dt-column-title, table.dataTable tfoot>tr>td div.dt-column-header .dt-column-title, table.dataTable tfoot>tr>td div.dt-column-footer .dt-column-title {
+    @apply grow-0!;
+}
+div.dt-container div.dt-layout-row {
+    @apply m-0!;
+}
+table.dataTable thead>tr>th.text-right div.dt-column-header {
+    @apply justify-end!;
+}
+div.dt-container .dt-search {
+    @apply inline-flex mb-2.5 ms-2.5;
+}
+div.dt-container .dt-search .dt-input {
+    @apply border-0! bg-light! rounded-e-md m-0!;
+}
+div.dt-container .dt-search label {
+    @apply border-0! bg-light! rounded-s-md h-10! leading-10 ps-2.5 m-0!;
+}
+table.dataTable.row-border>tbody>tr.selected+tr.selected>td, table.dataTable.display>tbody>tr.selected+tr.selected>td {
+    @apply border-t-bordercolor!;
+}

@@ -1,0 +1,21 @@
+@layer utilities {
+    .toast-title {
+        margin-bottom: 0.3125rem;
+        font-weight: 600;
+    }
+
+    .toast-message {
+        font-size: 0.75rem;
+    }
+
+    #toast-container>div {
+        opacity: 1;
+    }
+
+    .toast-close-button {
+        opacity: 1;
+        font-size: 1.25rem;
+        font-weight: normal;
+        text-shadow: none;
+    }
+}

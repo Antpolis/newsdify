@@ -1,0 +1,21 @@
+@layer utilities {
+    [data-sidebar-style="overlay"] .footer {
+        padding-left: 0;
+    }
+
+    .footer {
+        padding-left: 15rem;
+    }
+
+    @media (max-width: 47.9375rem) {
+        .footer {
+            padding-left: 0;
+        }
+    }
+
+    @media only screen and (max-width: 61.9375rem) {
+        .footer {
+            padding-left: 3.8rem;
+        }
+    }
+}

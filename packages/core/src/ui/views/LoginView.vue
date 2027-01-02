@@ -29,11 +29,14 @@ async function onSubmit() {
 
 <template>
   <div class="auth-page">
-    <div class="card">
-      <h1 style="margin-top: 0; font-size: 1.4rem;">Newsdify Admin</h1>
-      <p class="muted" style="margin-top: -0.35rem; margin-bottom: 1.1rem;">
-        Sign in to manage content, terms, and media.
-      </p>
+    <div class="card w3-auth-card">
+      <div class="w3-auth-header">
+        <span class="w3-auth-badge">N</span>
+        <h1 class="w3-auth-title">Newsdify Admin</h1>
+        <p class="muted" style="margin: 0.25rem 0 0;">
+          Sign in to manage content, terms, and media.
+        </p>
+      </div>
 
       <div v-if="error" class="alert alert-error">{{ error }}</div>
 

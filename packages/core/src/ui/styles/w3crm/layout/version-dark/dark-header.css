@@ -1,0 +1,7 @@
+@layer utilities {
+
+    [data-headerbg="color_4"][data-theme-version="dark"] .header-left .search-area .form-control,
+    [data-headerbg="color_4"][data-theme-version="dark"] .header-left .search-area .input-group-text {
+        background-color: #464646 !important;
+    }
+}
