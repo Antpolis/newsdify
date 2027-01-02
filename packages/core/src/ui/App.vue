@@ -19,9 +19,6 @@ const themeVersion = ref<"light" | "dark">("light");
 const contentsExpanded = ref(false);
 const termsExpanded = ref(false);
 const modulesExpanded = ref(false);
-const contentsHovered = ref(false);
-const termsHovered = ref(false);
-const modulesHovered = ref(false);
 
 const isContentsRoute = computed(() => route.path.startsWith("/contents"));
 const isTermsRoute = computed(() => route.path.startsWith("/terms"));
@@ -60,13 +57,13 @@ const activeTaxonomy = computed(() => {
 });
 
 const showContentsSubmenu = computed(
-  () => contentsExpanded.value || contentsHovered.value || isContentsRoute.value
+  () => contentsExpanded.value || isContentsRoute.value
 );
 const showTermsSubmenu = computed(
-  () => termsExpanded.value || termsHovered.value || isTermsRoute.value
+  () => termsExpanded.value || isTermsRoute.value
 );
 const showModulesSubmenu = computed(
-  () => modulesExpanded.value || modulesHovered.value || isModuleRouteActive.value
+  () => modulesExpanded.value || isModuleRouteActive.value
 );
 
 watch(
@@ -77,11 +74,11 @@ watch(
 );
 
 function handleContentsClick() {
-  contentsExpanded.value = true;
+  contentsExpanded.value = !contentsExpanded.value;
 }
 
 function handleTermsClick() {
-  termsExpanded.value = true;
+  termsExpanded.value = !termsExpanded.value;
 }
 
 function handleLocaleChange(event: Event) {
@@ -201,13 +198,7 @@ async function handleLogout() {
               <span>{{ t("nav.dashboard") }}</span>
             </router-link>
 
-            <div
-              class="sidebar-group"
-              @mouseenter="contentsHovered = true"
-              @mouseleave="contentsHovered = false"
-              @focusin="contentsHovered = true"
-              @focusout="contentsHovered = false"
-            >
+            <div class="sidebar-group">
               <div class="sidebar-group-header">
                 <router-link
                   to="/contents"
@@ -248,13 +239,7 @@ async function handleLogout() {
               </div>
             </div>
 
-            <div
-              class="sidebar-group"
-              @mouseenter="termsHovered = true"
-              @mouseleave="termsHovered = false"
-              @focusin="termsHovered = true"
-              @focusout="termsHovered = false"
-            >
+            <div class="sidebar-group">
               <div class="sidebar-group-header">
                 <router-link
                   :to="{ path: '/terms', query: { taxonomy: firstTaxonomy } }"
@@ -311,10 +296,6 @@ async function handleLogout() {
             <div
               v-if="moduleNavItems.length > 0"
               class="sidebar-group"
-              @mouseenter="modulesHovered = true"
-              @mouseleave="modulesHovered = false"
-              @focusin="modulesHovered = true"
-              @focusout="modulesHovered = false"
             >
               <div class="sidebar-group-header">
                 <button
