@@ -26,6 +26,35 @@ const isModuleRouteActive = computed(() =>
   moduleNavItems.value.some((item) => route.path === item.to || route.path.startsWith(`${item.to}/`))
 );
 
+const pageUsageTitle = computed(() => {
+  if (route.path === "/") return t("nav.dashboard");
+  if (route.path === "/contents/new") {
+    const ct = typeof route.query.type === "string"
+      ? metaState.contentTypes.find((c) => c.name === route.query.type)
+      : null;
+    return ct ? `Add ${ct.label}` : "Add Content";
+  }
+  if (route.path.startsWith("/contents/")) return "Edit Content";
+  if (route.path.startsWith("/contents")) {
+    const ct = activeContentType.value
+      ? metaState.contentTypes.find((c) => c.name === activeContentType.value)
+      : null;
+    return ct ? `Manage ${ct.pluralLabel || `${ct.label}s`}` : "Manage Contents";
+  }
+  if (route.path.startsWith("/terms")) {
+    const tax = activeTaxonomy.value
+      ? metaState.taxonomies.find((x) => x.name === activeTaxonomy.value)
+      : null;
+    return tax ? `Manage ${tax.pluralLabel || `${tax.label}s`}` : "Manage Terms";
+  }
+  if (route.path.startsWith("/media")) return "Media Library";
+  if (route.path.startsWith("/menus")) return "Menu Builder";
+  if (route.path.startsWith("/users")) return "Manage Users";
+  if (route.path.startsWith("/settings")) return "Site Settings";
+  if (route.path.startsWith("/setup")) return "Setup Wizard";
+  return breadcrumbCurrent.value;
+});
+
 const breadcrumbCurrent = computed(() => {
   if (route.path === "/") return t("nav.dashboard");
   if (route.path.startsWith("/contents/new")) return "Add Content";
@@ -346,7 +375,7 @@ async function handleLogout() {
 
         <div class="w3-workspace">
           <div class="w3-breadcrumb" aria-label="Breadcrumb">
-            <h1 class="w3-page-title">{{ breadcrumbCurrent }}</h1>
+            <h1 class="w3-page-title">{{ pageUsageTitle }}</h1>
             <div class="w3-breadcrumb-trail">
               <router-link to="/" class="w3-breadcrumb-root">CMS</router-link>
               <span class="w3-breadcrumb-sep">/</span>
