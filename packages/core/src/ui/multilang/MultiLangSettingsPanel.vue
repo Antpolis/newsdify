@@ -143,7 +143,8 @@ onMounted(load);
         <fieldset class="locales-fieldset">
           <legend>Enabled locales</legend>
 
-          <table class="locales-table">
+          <div class="table-wrap">
+            <table class="locales-table">
             <thead>
               <tr>
                 <th>Code (BCP-47)</th>
@@ -183,7 +184,8 @@ onMounted(load);
                 </td>
               </tr>
             </tbody>
-          </table>
+            </table>
+          </div>
 
           <div v-if="!readOnly" class="add-locale-row">
             <input
@@ -200,14 +202,14 @@ onMounted(load);
               <option value="ltr">LTR</option>
               <option value="rtl">RTL</option>
             </select>
-            <button type="button" class="btn-secondary" @click="addLocale">
+            <button type="button" class="btn w3-btn-info" @click="addLocale">
               Add locale
             </button>
           </div>
         </fieldset>
 
         <div v-if="!readOnly" class="form-actions">
-          <button type="submit" class="btn-primary" :disabled="saving">
+          <button type="submit" class="btn btn-primary" :disabled="saving">
             {{ saving ? "Saving…" : "Save settings" }}
           </button>
         </div>

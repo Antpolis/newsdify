@@ -295,9 +295,9 @@ a:hover {
 .sidebar {
   width: var(--sidebar-width);
   flex-shrink: 0;
-  background: var(--sidebar-bg);
-  border-right: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 13px 26px rgba(0, 0, 0, 0.08);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  box-shadow: 0 13px 26px rgba(0, 0, 0, 0.02);
   display: flex;
   flex-direction: column;
   position: sticky;
@@ -359,8 +359,8 @@ a:hover {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: rgba(255, 255, 255, 0.55);
-  padding: 0.85rem 1.15rem 0.35rem;
+  color: var(--primary);
+  padding: 0.85rem 1.25rem 0.35rem;
 }
 
 .sidebar-section-title:first-child {
@@ -370,24 +370,26 @@ a:hover {
 .sidebar-link {
   display: flex;
   align-items: center;
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 12.5px;
-  font-weight: 400;
-  padding: 0.52rem 1.15rem;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+  padding: 0.62rem 1.25rem;
+  border-left: 3px solid transparent;
   text-decoration: none;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
 }
 
 .sidebar-link:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  background: var(--primary-tint);
+  color: var(--primary);
   text-decoration: none;
 }
 
 .sidebar-link.router-link-active {
-  color: #ffffff;
-  background: rgba(255, 255, 255, 0.15);
-  font-weight: 500;
+  color: var(--primary);
+  background: var(--primary-tint);
+  border-left-color: var(--primary);
+  font-weight: 600;
 }
 
 .sidebar-btn-link {
@@ -830,6 +832,11 @@ tbody tr:hover {
   align-items: center;
 }
 
+td .actions {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
 .checkbox-list {
   display: flex;
   flex-wrap: wrap;
@@ -907,7 +914,6 @@ tbody tr:hover {
 
 .w3-section-card {
   padding: 0;
-  overflow: hidden;
 }
 
 .w3-card-header {

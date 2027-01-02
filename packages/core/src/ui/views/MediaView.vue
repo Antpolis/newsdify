@@ -286,20 +286,17 @@ async function removeMedia(item: MediaItem) {
   }
 }
 
+import { W3Card } from "../components/w3";
+
 onMounted(loadData);
 </script>
 
 <template>
   <div>
-    <div class="page-header">
-      <h1>Media Library</h1>
-    </div>
-
     <div v-if="error" class="alert alert-error">{{ error }}</div>
     <div v-if="success" class="alert alert-success">{{ success }}</div>
 
-    <section class="card">
-      <h2 style="margin-top: 0; font-size: 1.1rem;">Upload Media</h2>
+    <W3Card title="Upload Media" collapsible>
       <form @submit.prevent="uploadFile">
         <div class="form-row">
           <div class="form-group">
@@ -329,9 +326,9 @@ onMounted(loadData);
           {{ uploading ? "Uploading..." : "Upload" }}
         </button>
       </form>
-    </section>
+    </W3Card>
 
-    <section class="card">
+    <W3Card title="Media Library" collapsible>
       <form class="toolbar" @submit.prevent="syncRouteAndLoad(true)">
         <input v-model="query" type="search" placeholder="Search media..." aria-label="Search media" />
         <button type="submit" class="btn">Search</button>
@@ -404,6 +401,6 @@ onMounted(loadData);
         @update:page="onPageChange"
         @update:per-page="onPerPageChange"
       />
-    </section>
+    </W3Card>
   </div>
 </template>

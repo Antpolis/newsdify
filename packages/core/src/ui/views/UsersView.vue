@@ -224,10 +224,6 @@ onMounted(loadUsers);
 
 <template>
   <div>
-    <div class="page-header">
-      <h1>Users</h1>
-    </div>
-
     <div v-if="!isAdmin" class="alert alert-warn">
       Admin access required: only administrators can manage users.
     </div>
