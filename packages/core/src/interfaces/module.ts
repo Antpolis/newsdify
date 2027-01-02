@@ -4,7 +4,8 @@ import type {
   FilterCallback,
   PluginLogger,
   PublicMiddlewareHandler,
-  RouteHandler
+  RouteHandler,
+  RouteRequest
 } from "./plugin.js";
 import type { SiteConfig } from "./server.js";
 
@@ -27,10 +28,44 @@ export interface CoreModuleState {
 
 export interface CoreModuleErrorRecord {
   moduleId: string;
-  phase: "setup" | "event" | "filter" | "route" | "publicMiddleware";
+  phase: "setup" | "event" | "filter" | "route" | "publicMiddleware" | "close";
   target?: string;
   error: string;
   timestamp: string;
+}
+
+export class ModuleRouteError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(status: number, message: string, code?: string) {
+    super(message);
+    this.name = "ModuleRouteError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export interface ModuleAdminRouteOptions {
+  allowedRoles?: readonly string[];
+}
+
+export interface ModuleAdminRouteUser {
+  id: string;
+  role: string;
+}
+
+export interface ModuleAdminRouteRequest extends RouteRequest {
+  user: ModuleAdminRouteUser;
+}
+
+export type ModuleAdminRouteHandler = (
+  req: ModuleAdminRouteRequest
+) => unknown | Promise<unknown>;
+
+export interface CoreModuleSecrets {
+  get(key: string): string | undefined;
+  has(key: string): boolean;
 }
 
 export class ModuleLockedError extends Error {
@@ -54,12 +89,30 @@ export class ModuleNotFoundError extends Error {
   }
 }
 
+export interface ContentStatusAuthorizationContext {
+  actor: {
+    id: string;
+    role: string;
+  };
+  contentType: string;
+  existingStatus: string | null;
+  nextStatus: string;
+  isCreate: boolean;
+}
+
+export type ContentStatusAuthorizationGuard = (
+  ctx: ContentStatusAuthorizationContext
+) => void | Promise<void>;
+
 export interface CoreModuleContext {
   moduleId: string;
   db?: NewsdifyDatabase;
   siteConfig: SiteConfig;
   moduleConfig: Record<string, unknown>;
   isEnabled: () => boolean;
+  secrets: CoreModuleSecrets;
+  onClose(handler: () => void | Promise<void>): void;
+  authorizeContentStatusChange: (guard: ContentStatusAuthorizationGuard) => void;
   events: {
     on(name: string, handler: EventCallback, order?: number): void;
   };
@@ -76,11 +129,11 @@ export interface CoreModuleContext {
     use(path: string, handler: PublicMiddlewareHandler): void;
   };
   adminRoutes: {
-    get(path: string, handler: RouteHandler): void;
-    post(path: string, handler: RouteHandler): void;
-    put(path: string, handler: RouteHandler): void;
-    patch(path: string, handler: RouteHandler): void;
-    delete(path: string, handler: RouteHandler): void;
+    get(path: string, handler: ModuleAdminRouteHandler, options?: ModuleAdminRouteOptions): void;
+    post(path: string, handler: ModuleAdminRouteHandler, options?: ModuleAdminRouteOptions): void;
+    put(path: string, handler: ModuleAdminRouteHandler, options?: ModuleAdminRouteOptions): void;
+    patch(path: string, handler: ModuleAdminRouteHandler, options?: ModuleAdminRouteOptions): void;
+    delete(path: string, handler: ModuleAdminRouteHandler, options?: ModuleAdminRouteOptions): void;
   };
   publicMiddlewares: {
     use(handler: PublicMiddlewareHandler): void;

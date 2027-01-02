@@ -34,6 +34,7 @@ const breadcrumbCurrent = computed(() => {
   if (route.path.startsWith("/contents")) return t("nav.contents");
   if (route.path.startsWith("/terms")) return t("nav.terms");
   if (route.path.startsWith("/media")) return t("nav.media");
+  if (route.path.startsWith("/menus")) return t("nav.menus");
   if (route.path.startsWith("/users")) return t("nav.users");
   if (route.path.startsWith("/settings")) return t("nav.settings");
   if (route.path.startsWith("/setup")) return t("nav.setup");
@@ -262,6 +263,15 @@ async function handleLogout() {
             <router-link to="/media" class="sidebar-link">
               <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
               <span>{{ t("nav.media") }}</span>
+            </router-link>
+
+            <router-link
+              v-if="authState.user.role === 'admin' || authState.user.role === 'editor'"
+              to="/menus"
+              class="sidebar-link"
+            >
+              <svg class="w3-nav-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+              <span>{{ t("nav.menus") }}</span>
             </router-link>
 
             <div class="sidebar-section-title">SYSTEM</div>

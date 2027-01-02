@@ -9,6 +9,7 @@ import ContentsListView from "./views/ContentsListView.vue";
 import ContentEditorView from "./views/ContentEditorView.vue";
 import TermsView from "./views/TermsView.vue";
 import MediaView from "./views/MediaView.vue";
+import MenusView from "./views/MenusView.vue";
 import SettingsView from "./views/SettingsView.vue";
 import UsersView from "./views/UsersView.vue";
 
@@ -23,6 +24,7 @@ export const router = createRouter({
     { path: "/contents/:id", name: "content-edit", component: ContentEditorView },
     { path: "/terms", name: "terms", component: TermsView },
     { path: "/media", name: "media", component: MediaView },
+    { path: "/menus", name: "menus", component: MenusView },
     { path: "/users", name: "users", component: UsersView },
     { path: "/settings", name: "settings", component: SettingsView },
     ...getAllModuleRoutes()

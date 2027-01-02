@@ -12,6 +12,15 @@ import { media_terms } from "./media_terms.ts";
 import { settings } from "./settings.ts";
 import { redirects } from "./redirects.ts";
 import { plugin_records } from "./plugin_records.ts";
+import { WorkflowAuditLogsSchema } from "./workflow-audit-logs.schema.ts";
+import { WorkflowCommentsSchema } from "./workflow-comments.schema.ts";
+import { WorkflowApprovalsSchema } from "./workflow-approvals.schema.ts";
+import { WorkflowReferencesSchema } from "./workflow-references.schema.ts";
+import { WorkflowNotificationsSchema } from "./workflow-notifications.schema.ts";
+import { MenusSchema } from "./menu.schema.ts";
+import { WorkflowDefinitionsSchema } from "./workflow-definitions.schema.ts";
+import { WorkflowRunsSchema } from "./workflow-runs.schema.ts";
+import { WorkflowRunStepsSchema } from "./workflow-run-steps.schema.ts";
 
 export {
   users,
@@ -27,7 +36,16 @@ export {
   media_terms,
   settings,
   redirects,
-  plugin_records
+  plugin_records,
+  WorkflowAuditLogsSchema,
+  WorkflowCommentsSchema,
+  WorkflowApprovalsSchema,
+  WorkflowReferencesSchema,
+  WorkflowNotificationsSchema,
+  MenusSchema,
+  WorkflowDefinitionsSchema,
+  WorkflowRunsSchema,
+  WorkflowRunStepsSchema
 };
 
 export const schema = {
@@ -44,5 +62,14 @@ export const schema = {
   media_terms,
   settings,
   redirects,
-  plugin_records
+  plugin_records,
+  WorkflowAuditLogsSchema,
+  WorkflowCommentsSchema,
+  WorkflowApprovalsSchema,
+  WorkflowReferencesSchema,
+  WorkflowNotificationsSchema,
+  MenusSchema,
+  WorkflowDefinitionsSchema,
+  WorkflowRunsSchema,
+  WorkflowRunStepsSchema
 };

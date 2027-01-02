@@ -83,7 +83,7 @@ All business logic and platform runtime live in `@newsdify/core`. It must never 
 
 - **Plugin API (`src/index.ts`):** `definePlugin`, `PluginContext`, `PluginManifest`, scoped data store, logger, routes, and services.
 - **Hook Helpers (`src/hooks/`):** Event and filter registration helpers for user space. `sourceId` defaults to `"user"` and rejects reserved `"core"`.
-- **Theme UI Components (`src/ui/`, exported as `@newsdify/sdk/ui`):** SSR-ready Vue 3 components using the `N` prefix (`<NLink>`, `<NImage>`, `<NRichContent>`, `<NArticleList>`, `<NCategoryList>`, `<NPagination>`, `<NDate>`, `<NBreadcrumb>`).
+- **Theme UI Components (`src/ui/`, exported as `@newsdify/sdk/ui`):** SSR-ready Vue 3 components using the `N` prefix (`<NLink>`, `<NImage>`, `<NRichContent>`, `<NArticleList>`, `<NCategoryList>`, `<NPagination>`, `<NDate>`, `<NBreadcrumb>`, `<NMenu>`).
 
 ## User Space (`<site-dir>`, default `./site`)
 

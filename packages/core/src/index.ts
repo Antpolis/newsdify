@@ -78,3 +78,11 @@ export {
 } from "./db/index.js";
 export * from "./admin/index.js";
 export * from "./theme/index.js";
+export type {
+  MenuDto,
+  MenuItemDto,
+  MenuItemType,
+  MenuItemTarget,
+  ResolvedMenuDto,
+  ResolvedMenuItemDto
+} from "./dto/menu.dto.js";
