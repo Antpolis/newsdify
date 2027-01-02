@@ -1,5 +1,6 @@
 import type { RequestHandler } from "express";
 import type { ContentDto } from "../../dto/content.dto.ts";
+import type { ResolvedMenuDto } from "../../dto/menu.dto.ts";
 import type { TermDto } from "../../dto/term.dto.ts";
 import type {
   ContentContext,
@@ -61,6 +62,11 @@ export interface ResolveContextMiddlewareDeps {
     locale?: string;
   }) => Promise<{ items: ContentDto[]; total: number }>;
   listCategories?: (locale?: string) => Promise<TermDto[]>;
+  resolveMenus?: (opts: {
+    locale?: string;
+    requestUrl: string;
+  }) => Promise<Record<string, ResolvedMenuDto>>;
+  onMenuResolveError?: (err: unknown) => void;
   applyFilters?: <T = unknown>(hook: string, initialValue: T) => Promise<T>;
 }
 
@@ -130,6 +136,7 @@ function buildNotFoundContext(
   canonicalUrl: string,
   site: UiSiteInfo,
   categories: TermDto[],
+  menus: Record<string, ResolvedMenuDto>,
   redirect?: UiRedirectTarget
 ): NotFoundContext {
   return {
@@ -145,6 +152,7 @@ function buildNotFoundContext(
       ogType: "website"
     },
     categories,
+    menus,
     data: null
   };
 }
@@ -182,6 +190,22 @@ export function createResolveContextMiddleware(
 
       const categories = deps.listCategories ? await deps.listCategories(activeLocale) : [];
 
+      let menus: Record<string, ResolvedMenuDto> = {};
+      if (deps.resolveMenus) {
+        try {
+          const resolved = await deps.resolveMenus({
+            locale: activeLocale,
+            requestUrl: canonicalUrl
+          });
+          if (resolved && typeof resolved === "object") {
+            menus = resolved;
+          }
+        } catch (err) {
+          deps.onMenuResolveError?.(err);
+          menus = {};
+        }
+      }
+
       if (
         localeResult.redirect &&
         typeof localeResult.redirect.to === "string" &&
@@ -195,6 +219,7 @@ export function createResolveContextMiddleware(
             canonicalUrl,
             site,
             categories,
+            menus,
             localeResult.redirect
           )
         );
@@ -207,7 +232,7 @@ export function createResolveContextMiddleware(
         if (redirect) {
           req.uiContext = await applyContextResolvedFilter(
             deps.applyFilters,
-            buildNotFoundContext(requestUrl, canonicalUrl, site, categories, redirect)
+            buildNotFoundContext(requestUrl, canonicalUrl, site, categories, menus, redirect)
           );
           next();
           return;
@@ -218,7 +243,7 @@ export function createResolveContextMiddleware(
       if (!matched) {
         req.uiContext = await applyContextResolvedFilter(
           deps.applyFilters,
-          buildNotFoundContext(requestUrl, canonicalUrl, site, categories)
+          buildNotFoundContext(requestUrl, canonicalUrl, site, categories, menus)
         );
         next();
         return;
@@ -245,6 +270,7 @@ export function createResolveContextMiddleware(
             ogType: "website"
           },
           categories,
+          menus,
           data: homePage,
           items,
           pagination: buildPagination(page, perPage, total)
@@ -275,6 +301,7 @@ export function createResolveContextMiddleware(
             ogType: "website"
           },
           categories,
+          menus,
           data: null,
           items,
           pagination: buildPagination(page, perPage, total)
@@ -290,7 +317,7 @@ export function createResolveContextMiddleware(
         if (!content) {
           req.uiContext = await applyContextResolvedFilter(
             deps.applyFilters,
-            buildNotFoundContext(requestUrl, canonicalUrl, site, categories)
+            buildNotFoundContext(requestUrl, canonicalUrl, site, categories, menus)
           );
           next();
           return;
@@ -309,6 +336,7 @@ export function createResolveContextMiddleware(
             ogType: matched.type === "article" ? "article" : "website"
           },
           categories,
+          menus,
           data: content
         };
         req.uiContext = await applyContextResolvedFilter(deps.applyFilters, context);
@@ -321,7 +349,7 @@ export function createResolveContextMiddleware(
       if (!term) {
         req.uiContext = await applyContextResolvedFilter(
           deps.applyFilters,
-          buildNotFoundContext(requestUrl, canonicalUrl, site, categories)
+          buildNotFoundContext(requestUrl, canonicalUrl, site, categories, menus)
         );
         next();
         return;
@@ -347,6 +375,7 @@ export function createResolveContextMiddleware(
           ogType: "website"
         },
         categories,
+        menus,
         data: term,
         items,
         pagination: buildPagination(page, perPage, total)

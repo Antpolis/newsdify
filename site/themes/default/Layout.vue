@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import { UseAfterHead, UseUiContext } from "@newsdify/sdk/ui";
+import { UseAfterHead, UseMenu, UseUiContext } from "@newsdify/sdk/ui";
 import "./theme.css";
 
 const ctx = UseUiContext();
+const mainMenu = UseMenu("main");
 
 UseAfterHead([
   '<link rel="preconnect" href="https://fonts.googleapis.com">',
@@ -46,14 +47,21 @@ function scrollToTop() {
 
     <nav aria-label="Primary navigation" class="header-navbar">
       <div class="nd-container header-nav-inner">
-        <NLink to="/" class="nav-link" :class="{ 'is-active': ctx.requestUrl === '/' || ctx.requestUrl === '' }">
-          Home
-        </NLink>
-        <NCategoryList
-          v-if="ctx.categories && ctx.categories.length"
-          :categories="ctx.categories"
-          class="nd-nav-cats"
+        <NMenu
+          v-if="mainMenu && mainMenu.items.length > 0"
+          slug="main"
+          class="nd-nav-menu"
         />
+        <template v-else>
+          <NLink to="/" class="nav-link" :class="{ 'is-active': ctx.requestUrl === '/' || ctx.requestUrl === '' }">
+            Home
+          </NLink>
+          <NCategoryList
+            v-if="ctx.categories && ctx.categories.length"
+            :categories="ctx.categories"
+            class="nd-nav-cats"
+          />
+        </template>
       </div>
     </nav>
 

@@ -50,16 +50,16 @@ describe("SPEC-014 workflow engine Drizzle schemas", () => {
   });
 });
 
-describe("SPEC-014 migration 0004_workflow_engine.sql", () => {
+describe("SPEC-014 migration 0005_workflow_engine.sql", () => {
   it("is registered in drizzle/meta/_journal.json", () => {
     const journal = JSON.parse(readFileSync(resolve(CORE_DIR, "drizzle/meta/_journal.json"), "utf8"));
-    const entry = journal.entries.find((e: { tag: string }) => e.tag === "0004_workflow_engine");
-    assert.ok(entry, "Expected 0004_workflow_engine entry in _journal.json");
-    assert.equal(entry.idx, 4);
+    const entry = journal.entries.find((e: { tag: string }) => e.tag === "0005_workflow_engine");
+    assert.ok(entry, "Expected 0005_workflow_engine entry in _journal.json");
+    assert.equal(entry.idx, 5);
   });
 
   it("uses idempotent DDL with zero ENUMs and zero DEFAULTs", () => {
-    const sql = readFileSync(resolve(CORE_DIR, "drizzle/0004_workflow_engine.sql"), "utf8");
+    const sql = readFileSync(resolve(CORE_DIR, "drizzle/0005_workflow_engine.sql"), "utf8");
     assert.doesNotMatch(sql, /\bCREATE\s+TYPE\b/i);
     assert.doesNotMatch(sql, /\bENUM\b/i);
     assert.doesNotMatch(sql, /\bDEFAULT\b/i);
